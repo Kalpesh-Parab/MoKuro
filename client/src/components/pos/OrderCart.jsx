@@ -1,0 +1,206 @@
+import { useState } from 'react';
+import { Minus, Plus, Trash2, Send, Receipt } from 'lucide-react';
+import { useCart } from '../../context/CartContext';
+import { formatINR } from '../../utils/formatCurrency';
+
+const CHANNELS = ['Counter', 'Takeaway', 'Zomato', 'Swiggy'];
+const PAYMENTS = ['UPI', 'Cash', 'Card', 'Online Platform'];
+
+export default function OrderCart({ onCheckout, submitting }) {
+  const {
+    cart,
+    channel,
+    setChannel,
+    updateQuantity,
+    removeFromCart,
+    subtotal,
+  } = useCart();
+
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [discount, setDiscount] = useState(0);
+  const [paymentMethod, setPaymentMethod] = useState('UPI');
+  const [sendWhatsapp, setSendWhatsapp] = useState(true);
+
+  const grandTotal = Math.max(0, subtotal - Number(discount || 0));
+
+  const handlePlaceOrder = () => {
+    onCheckout({
+      channel,
+      customerName,
+      customerPhone,
+      discount: Number(discount || 0),
+      paymentMethod,
+      sendWhatsapp,
+      resetForm: () => {
+        setCustomerName('');
+        setCustomerPhone('');
+        setDiscount(0);
+      },
+    });
+  };
+
+  return (
+    <div className="bg-[#0F0F0F] border border-neutral-800/90 rounded-2xl p-5 flex flex-col h-full">
+      {/* Order Channel Switcher */}
+      <div className="grid grid-cols-4 gap-1.5 bg-[#080808] p-1 rounded-xl border border-neutral-800/80 mb-4">
+        {CHANNELS.map((ch) => (
+          <button
+            key={ch}
+            onClick={() => {
+              setChannel(ch);
+              if (ch === 'Zomato' || ch === 'Swiggy') {
+                setPaymentMethod('Online Platform');
+              } else if (paymentMethod === 'Online Platform') {
+                setPaymentMethod('UPI');
+              }
+            }}
+            className={`py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              channel === ch
+                ? 'bg-white text-black'
+                : 'text-neutral-400 hover:text-white'
+            }`}
+          >
+            {ch}
+          </button>
+        ))}
+      </div>
+
+      {/* Customer Info */}
+      <div className="grid grid-cols-2 gap-2.5 mb-4">
+        <input
+          type="text"
+          placeholder="Guest Name (Optional)"
+          value={customerName}
+          onChange={(e) => setCustomerName(e.target.value)}
+          className="bg-[#151515] border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-neutral-600"
+        />
+        <input
+          type="tel"
+          placeholder="WhatsApp (10-digit)"
+          maxLength={10}
+          value={customerPhone}
+          onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, ''))}
+          className="bg-[#151515] border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-neutral-600"
+        />
+      </div>
+
+      {/* Cart Items */}
+      <div className="flex-1 overflow-y-auto space-y-2.5 min-h-[180px] max-h-[320px] pr-1">
+        {cart.length === 0 ? (
+          <div className="h-44 flex flex-col items-center justify-center text-neutral-600 text-xs">
+            <Receipt className="w-8 h-8 mb-2 opacity-40" />
+            <span>Tap any coffee or matcha item to start billing</span>
+          </div>
+        ) : (
+          cart.map((item) => (
+            <div
+              key={item.cartKey}
+              className="bg-[#151515] border border-neutral-800/80 rounded-xl p-3 flex items-center justify-between gap-2"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-white truncate">{item.name}</p>
+                {item.addons.length > 0 && (
+                  <p className="text-[11px] text-amber-400 truncate">
+                    + {item.addons.map((a) => a.name).join(', ')}
+                  </p>
+                )}
+                <p className="text-xs text-neutral-400 mt-0.5">
+                  {formatINR(item.unitPrice)} × {item.quantity} ={' '}
+                  <span className="text-white font-semibold">
+                    {formatINR(item.unitPrice * item.quantity)}
+                  </span>
+                </p>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => updateQuantity(item.cartKey, -1)}
+                  className="w-7 h-7 rounded-lg bg-neutral-800 hover:bg-neutral-700 flex items-center justify-center text-white cursor-pointer"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <span className="w-6 text-center text-xs font-bold">{item.quantity}</span>
+                <button
+                  onClick={() => updateQuantity(item.cartKey, 1)}
+                  className="w-7 h-7 rounded-lg bg-neutral-800 hover:bg-neutral-700 flex items-center justify-center text-white cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => removeFromCart(item.cartKey)}
+                  className="w-7 h-7 rounded-lg text-neutral-500 hover:text-red-400 flex items-center justify-center cursor-pointer ml-1"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Totals & Payment */}
+      <div className="pt-4 mt-4 border-t border-neutral-800 space-y-3">
+        <div className="flex items-center justify-between text-xs text-neutral-400">
+          <span>Subtotal</span>
+          <span className="text-white font-medium">{formatINR(subtotal)}</span>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 text-xs text-neutral-400">
+          <span>Discount (₹)</span>
+          <input
+            type="number"
+            min="0"
+            value={discount}
+            onChange={(e) => setDiscount(e.target.value)}
+            className="w-24 bg-[#151515] border border-neutral-800 rounded-lg px-2.5 py-1 text-right text-white focus:outline-none"
+          />
+        </div>
+
+        <div className="grid grid-cols-4 gap-1.5">
+          {PAYMENTS.map((pm) => (
+            <button
+              key={pm}
+              onClick={() => setPaymentMethod(pm)}
+              className={`py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer ${
+                paymentMethod === pm
+                  ? 'bg-amber-500/20 border-amber-500 text-amber-300'
+                  : 'bg-[#151515] border-neutral-800 text-neutral-400'
+              }`}
+            >
+              {pm}
+            </button>
+          ))}
+        </div>
+
+        <label className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={sendWhatsapp}
+            onChange={(e) => setSendWhatsapp(e.target.checked)}
+            className="accent-emerald-500 rounded"
+          />
+          <span>Auto-send WhatsApp bill receipt</span>
+        </label>
+
+        <div className="flex items-center justify-between pt-2 border-t border-neutral-800">
+          <div>
+            <span className="text-[11px] text-neutral-400 block">Grand Total</span>
+            <span className="text-2xl font-black text-white">
+              {formatINR(grandTotal)}
+            </span>
+          </div>
+
+          <button
+            disabled={cart.length === 0 || submitting}
+            onClick={handlePlaceOrder}
+            className="px-6 py-3.5 rounded-xl bg-white text-black font-bold text-sm hover:bg-neutral-200 transition-colors disabled:opacity-40 flex items-center gap-2 cursor-pointer"
+          >
+            <Send className="w-4 h-4" />
+            <span>{submitting ? 'Billing...' : 'Generate Bill'}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
