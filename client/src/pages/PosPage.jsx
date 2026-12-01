@@ -154,7 +154,6 @@ export default function PosPage() {
           setModalItem(null);
         }}
       />
-
       <ReceiptPreview
         receiptData={receiptData}
         onClose={() => setReceiptData(null)}
