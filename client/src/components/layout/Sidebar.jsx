@@ -2,29 +2,55 @@ import { NavLink } from 'react-router-dom';
 import {
   Coffee,
   Package,
+  Receipt,
   BookOpen,
   BarChart3,
   Users,
+  ShieldCheck,
   LogOut,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import moKuroLogo from '../../assets/MoKuro.png';
 
-const navItems = [
-  { to: '/', label: 'POS Billing', icon: Coffee },
-  { to: '/inventory', label: 'Inventory', icon: Package },
-  { to: '/menu', label: 'Menu & Recipes', icon: BookOpen },
-  { to: '/dashboard', label: 'Sales & Expenses', icon: BarChart3 },
-  { to: '/customers', label: 'Customers CRM', icon: Users },
+const allNavItems = [
+  { to: '/', label: 'POS Billing', icon: Coffee, roles: ['owner', 'captain'] },
+  {
+    to: '/inventory',
+    label: 'Inventory',
+    icon: Package,
+    roles: ['owner', 'captain'],
+  },
+  {
+    to: '/invoices',
+    label: 'Invoices & Bills',
+    icon: Receipt,
+    roles: ['owner'],
+  },
+  { to: '/menu', label: 'Menu & Recipes', icon: BookOpen, roles: ['owner'] },
+  {
+    to: '/dashboard',
+    label: 'Sales & Expenses',
+    icon: BarChart3,
+    roles: ['owner'],
+  },
+  { to: '/customers', label: 'Customers CRM', icon: Users, roles: ['owner'] },
+  {
+    to: '/users',
+    label: 'Team & Audit Logs',
+    icon: ShieldCheck,
+    roles: ['owner'],
+  },
 ];
 
 export default function Sidebar() {
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
+  const visibleItems = allNavItems.filter((item) =>
+    item.roles.includes(user?.role || 'captain'),
+  );
 
   return (
     <aside className='w-64 bg-[#0D0D0D] border-r border-neutral-800/80 flex flex-col justify-between min-h-screen shrink-0'>
       <div>
-        {/* Mo-Kuro Official Logo */}
         <div className='px-6 py-5 border-b border-neutral-800/80'>
           <img
             src={moKuroLogo}
@@ -32,12 +58,14 @@ export default function Sidebar() {
             className='h-14 w-auto object-contain mix-blend-lighten select-none'
           />
           <p className='text-[11px] text-neutral-500 mt-2 tracking-wide uppercase'>
-            Kothrud • Specialty Coffee
+            {user?.role === 'owner'
+              ? 'Admin Console • Kothrud'
+              : 'Captain Terminal • Kothrud'}
           </p>
         </div>
 
         <nav className='p-4 space-y-1.5'>
-          {navItems.map(({ to, label, icon: Icon }) => (
+          {visibleItems.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}

@@ -10,6 +10,16 @@ export const loginUser = async (req, res, next) => {
     const user = await User.findOne({ email: email?.toLowerCase() });
 
     if (user && (await user.matchPassword(password))) {
+      if (!user.isActive) {
+        res.status(403);
+        throw new Error(
+          'Your captain account has been deactivated by the Admin.',
+        );
+      }
+
+      user.lastActive = new Date();
+      await user.save();
+
       return res.json({
         _id: user._id,
         name: user.name,

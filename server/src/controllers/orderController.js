@@ -3,12 +3,43 @@ import MenuItem from '../models/MenuItem.js';
 import Addon from '../models/Addon.js';
 import Ingredient from '../models/Ingredient.js';
 import Customer from '../models/Customer.js';
+import AuditLog from '../models/AuditLog.js';
 import {
-  sendWhatsAppMessage,
   sendWhatsAppPdf,
   formatInvoiceMessage,
 } from '../services/whatsappService.js';
 import { generateReceiptPdfBuffer } from '../utils/generateReceiptPdf.js';
+
+// Helper to compute total ingredient requirements for a list of resolved order items
+const calculateIngredientUsage = async (orderItems) => {
+  const usageMap = new Map();
+  for (const item of orderItems) {
+    const menuDoc = await MenuItem.findById(item.menuItem);
+    if (menuDoc) {
+      for (const rec of menuDoc.recipe) {
+        const key = String(rec.ingredient);
+        usageMap.set(
+          key,
+          (usageMap.get(key) || 0) + rec.quantityRequired * item.quantity,
+        );
+      }
+    }
+    if (Array.isArray(item.addons) && item.addons.length > 0) {
+      const addonIds = item.addons.map((a) => a.addonId).filter(Boolean);
+      const addonDocs = await Addon.find({ _id: { $in: addonIds } });
+      for (const ad of addonDocs) {
+        if (ad.ingredient && ad.quantityRequired > 0) {
+          const adKey = String(ad.ingredient);
+          usageMap.set(
+            adKey,
+            (usageMap.get(adKey) || 0) + ad.quantityRequired * item.quantity,
+          );
+        }
+      }
+    }
+  }
+  return usageMap;
+};
 
 export const createOrder = async (req, res, next) => {
   try {
@@ -27,8 +58,7 @@ export const createOrder = async (req, res, next) => {
       throw new Error('Cart is empty');
     }
 
-    // Aggregate total ingredient requirements across all cart items & add-ons
-    const deductionMap = new Map(); // ingredientId -> totalRequired
+    const deductionMap = new Map();
     const resolvedItems = [];
     let subtotal = 0;
 
@@ -41,7 +71,6 @@ export const createOrder = async (req, res, next) => {
 
       const qty = Number(cartItem.quantity) || 1;
 
-      // Base recipe deductions
       for (const rec of menuDoc.recipe) {
         const key = String(rec.ingredient);
         deductionMap.set(
@@ -50,7 +79,6 @@ export const createOrder = async (req, res, next) => {
         );
       }
 
-      // Addon deductions
       const resolvedAddons = [];
       let addonsTotal = 0;
 
@@ -86,7 +114,6 @@ export const createOrder = async (req, res, next) => {
       });
     }
 
-    // Verify stock sufficiency before deducting anything
     for (const [ingId, needed] of deductionMap.entries()) {
       const ingDoc = await Ingredient.findById(ingId);
       if (!ingDoc || ingDoc.currentStock < needed) {
@@ -97,7 +124,6 @@ export const createOrder = async (req, res, next) => {
       }
     }
 
-    // Perform atomic stock deductions
     const bulkOps = Array.from(deductionMap.entries()).map(
       ([ingId, needed]) => ({
         updateOne: {
@@ -110,8 +136,11 @@ export const createOrder = async (req, res, next) => {
       await Ingredient.bulkWrite(bulkOps);
     }
 
-    const orderCount = await Order.countDocuments();
-    const orderNumber = `MK-${String(orderCount + 1001)}`;
+    const lastOrder = await Order.findOne({}).sort({ createdAt: -1 });
+    const lastNum = lastOrder
+      ? parseInt(lastOrder.orderNumber.replace('MK-', ''), 10)
+      : 1000;
+    const orderNumber = `MK-${(isNaN(lastNum) ? 1000 : lastNum) + 1}`;
     const grandTotal = Math.max(0, subtotal - Number(discount || 0));
 
     const order = await Order.create({
@@ -126,7 +155,6 @@ export const createOrder = async (req, res, next) => {
       paymentMethod,
     });
 
-    // Upsert Customer CRM if phone number provided
     const cleanPhone = customerPhone.replace(/\D/g, '').slice(-10);
     if (cleanPhone.length === 10) {
       await Customer.findOneAndUpdate(
@@ -143,7 +171,6 @@ export const createOrder = async (req, res, next) => {
       );
     }
 
-    // Send branded PDF invoice via Baileys WhatsApp if requested
     if (sendWhatsapp && cleanPhone.length === 10) {
       const pdfBuffer = await generateReceiptPdfBuffer(order);
       const caption = `Hi ${order.customerName}! ☕ Here is your Mo-Kuro receipt (*${order.orderNumber}*) for *₹${order.grandTotal}*. Thank you for visiting us! 🖤`;
@@ -170,8 +197,172 @@ export const createOrder = async (req, res, next) => {
 
 export const getOrders = async (req, res, next) => {
   try {
-    const orders = await Order.find({}).sort({ createdAt: -1 }).limit(100);
+    const orders = await Order.find({}).sort({ createdAt: -1 }).limit(150);
     res.json(orders);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateOrder = async (req, res, next) => {
+  try {
+    const order = await Order.findById(req.params.id);
+    if (!order) {
+      res.status(404);
+      throw new Error('Invoice not found');
+    }
+
+    const oldTotal = order.grandTotal;
+    const oldChannel = order.channel;
+    const oldPayment = order.paymentMethod;
+
+    const {
+      customerName,
+      customerPhone,
+      channel,
+      paymentMethod,
+      discount,
+      items,
+    } = req.body;
+
+    // If items array was edited, reconcile inventory differences
+    if (Array.isArray(items) && items.length > 0) {
+      const oldUsage = await calculateIngredientUsage(order.items);
+
+      const newResolvedItems = [];
+      let newSubtotal = 0;
+
+      for (const it of items) {
+        const menuDoc = await MenuItem.findById(it.menuItemId || it.menuItem);
+        if (!menuDoc) continue;
+        const qty = Math.max(1, Number(it.quantity) || 1);
+
+        const resolvedAddons = Array.isArray(it.addons) ? it.addons : [];
+        const addonsTotal = resolvedAddons.reduce(
+          (s, a) => s + (Number(a.price) || 0),
+          0,
+        );
+        const itemTotal = (menuDoc.price + addonsTotal) * qty;
+        newSubtotal += itemTotal;
+
+        newResolvedItems.push({
+          menuItem: menuDoc._id,
+          name: menuDoc.name,
+          basePrice: menuDoc.price,
+          addons: resolvedAddons,
+          quantity: qty,
+          itemTotal,
+        });
+      }
+
+      const newUsage = await calculateIngredientUsage(newResolvedItems);
+
+      // Net change = newUsage - oldUsage
+      const allIngIds = new Set([...oldUsage.keys(), ...newUsage.keys()]);
+      const netDeductions = new Map();
+
+      for (const ingId of allIngIds) {
+        const diff = (newUsage.get(ingId) || 0) - (oldUsage.get(ingId) || 0);
+        if (diff > 0) {
+          const ingDoc = await Ingredient.findById(ingId);
+          if (!ingDoc || ingDoc.currentStock < diff) {
+            res.status(400);
+            throw new Error(
+              `Insufficient stock for ${ingDoc?.name || 'ingredient'} to increase order`,
+            );
+          }
+        }
+        if (diff !== 0) {
+          netDeductions.set(ingId, diff);
+        }
+      }
+
+      const bulkOps = Array.from(netDeductions.entries()).map(
+        ([ingId, diff]) => ({
+          updateOne: {
+            filter: { _id: ingId },
+            update: { $inc: { currentStock: -diff } },
+          },
+        }),
+      );
+      if (bulkOps.length > 0) {
+        await Ingredient.bulkWrite(bulkOps);
+      }
+
+      order.items = newResolvedItems;
+      order.subtotal = newSubtotal;
+    }
+
+    if (customerName !== undefined)
+      order.customerName = customerName.trim() || 'Walk-in Guest';
+    if (customerPhone !== undefined) order.customerPhone = customerPhone.trim();
+    if (channel) order.channel = channel;
+    if (paymentMethod) order.paymentMethod = paymentMethod;
+    if (discount !== undefined) order.discount = Number(discount) || 0;
+    order.grandTotal = Math.max(0, order.subtotal - order.discount);
+
+    await order.save();
+
+    await AuditLog.create({
+      user: req.user._id,
+      userName: req.user.name,
+      userRole: req.user.role,
+      action: 'INVOICE_EDITED',
+      target: order.orderNumber,
+      details: `Edited bill (${oldChannel}/${oldPayment} ₹${oldTotal} → ${order.channel}/${order.paymentMethod} ₹${order.grandTotal})`,
+    });
+
+    res.json(order);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteOrder = async (req, res, next) => {
+  try {
+    const order = await Order.findById(req.params.id);
+    if (!order) {
+      res.status(404);
+      throw new Error('Invoice not found');
+    }
+
+    // Restore consumed ingredients back to inventory
+    const usageMap = await calculateIngredientUsage(order.items);
+    const bulkOps = Array.from(usageMap.entries()).map(([ingId, qty]) => ({
+      updateOne: {
+        filter: { _id: ingId },
+        update: { $inc: { currentStock: qty } },
+      },
+    }));
+    if (bulkOps.length > 0) {
+      await Ingredient.bulkWrite(bulkOps);
+    }
+
+    // Roll back Customer CRM spend/visit count if applicable
+    const cleanPhone = (order.customerPhone || '')
+      .replace(/\D/g, '')
+      .slice(-10);
+    if (cleanPhone.length === 10) {
+      await Customer.findOneAndUpdate(
+        { phone: cleanPhone },
+        { $inc: { totalOrders: -1, totalSpent: -order.grandTotal } },
+      );
+    }
+
+    await Order.findByIdAndDelete(order._id);
+
+    await AuditLog.create({
+      user: req.user._id,
+      userName: req.user.name,
+      userRole: req.user.role,
+      action: 'INVOICE_DELETED',
+      target: order.orderNumber,
+      details: `Deleted invoice for ${order.customerName} (₹${order.grandTotal}) and restored stock`,
+    });
+
+    res.json({
+      message: `Invoice ${order.orderNumber} deleted and stock restored`,
+    });
   } catch (error) {
     next(error);
   }

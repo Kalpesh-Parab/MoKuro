@@ -23,7 +23,8 @@ export default function Navbar() {
 
   useEffect(() => {
     checkStatus();
-    const interval = setInterval(checkStatus, modalOpen ? 3000 : 12000);
+    const intervalMs = modalOpen ? 5000 : 15 * 60 * 1000; // 15 minutes in background
+    const interval = setInterval(checkStatus, intervalMs);
     return () => clearInterval(interval);
   }, [modalOpen]);
 
