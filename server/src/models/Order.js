@@ -2,7 +2,11 @@ import mongoose from 'mongoose';
 
 const orderItemSchema = new mongoose.Schema(
   {
-    menuItem: { type: mongoose.Schema.Types.ObjectId, ref: 'MenuItem', required: true },
+    menuItem: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'MenuItem',
+      required: true,
+    },
     name: { type: String, required: true },
     basePrice: { type: Number, required: true },
     addons: [
@@ -31,10 +35,17 @@ const orderSchema = new mongoose.Schema(
     items: [orderItemSchema],
     subtotal: { type: Number, required: true },
     discount: { type: Number, default: 0 },
+    discountType: { type: String, enum: ['flat', 'percent'], default: 'flat' },
+    discountValue: { type: Number, default: 0 }, // e.g., 15 for 15% or 50 for ₹50
     grandTotal: { type: Number, required: true },
+    paymentBreakdown: {
+      upi: { type: Number, default: 0 },
+      cash: { type: Number, default: 0 },
+      card: { type: Number, default: 0 },
+    },
     paymentMethod: {
       type: String,
-      enum: ['Cash', 'UPI', 'Card', 'Online Platform'],
+      enum: ['Cash', 'UPI', 'Card', 'Online Platform', 'Split'],
       default: 'UPI',
     },
     whatsappSent: { type: Boolean, default: false },

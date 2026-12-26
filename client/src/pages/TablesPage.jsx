@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Minus, Link2, Check, X } from 'lucide-react';
+import { Plus, Minus, Link2, Check, X, Tag } from 'lucide-react';
 import api from '../api/axiosInstance';
 import { formatINR } from '../utils/formatCurrency';
 import ReceiptPreview from '../components/pos/ReceiptPreview';
@@ -10,24 +10,36 @@ export default function TablesPage() {
   const [selectedCode, setSelectedCode] = useState(null);
   const [mergeCodes, setMergeCodes] = useState([]);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [mobileModalTab, setMobileModalTab] = useState('menu'); // 'menu' | 'order'
+  const [mobileModalTab, setMobileModalTab] = useState('menu');
   const [draftCart, setDraftCart] = useState([]);
+
+  const [promoModalOpen, setPromoModalOpen] = useState(false);
+  const [defaultPromo, setDefaultPromo] = useState({
+    defaultDiscountActive: false,
+    defaultDiscountLabel: '',
+    defaultDiscountType: 'percent',
+    defaultDiscountValue: 0,
+  });
 
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
-  const [discount, setDiscount] = useState(0);
+  const [discountType, setDiscountType] = useState('flat');
+  const [discountValue, setDiscountValue] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState('UPI');
+  const [splitPay, setSplitPay] = useState({ upi: '', cash: '', card: '' });
   const [sendWhatsapp, setSendWhatsapp] = useState(true);
   const [receiptData, setReceiptData] = useState(null);
   const [busy, setBusy] = useState(false);
 
   const loadData = async () => {
-    const [tRes, mRes] = await Promise.all([
+    const [tRes, mRes, dRes] = await Promise.all([
       api.get('/tables'),
       api.get('/menu'),
+      api.get('/tables/discount-setting'),
     ]);
     setTables(tRes.data);
     setMenu(mRes.data);
+    setDefaultPromo(dRes.data);
   };
 
   useEffect(() => {
@@ -49,7 +61,19 @@ export default function TablesPage() {
     setMergeCodes([code]);
     setCustomerName(t.customerName || '');
     setCustomerPhone(t.customerPhone || '');
-    setDiscount(0);
+    setPaymentMethod('UPI');
+    setSplitPay({ upi: '', cash: '', card: '' });
+
+    if (
+      defaultPromo.defaultDiscountActive &&
+      defaultPromo.defaultDiscountValue > 0
+    ) {
+      setDiscountType(defaultPromo.defaultDiscountType);
+      setDiscountValue(defaultPromo.defaultDiscountValue);
+    } else {
+      setDiscountType('flat');
+      setDiscountValue(0);
+    }
   };
 
   const openEditModal = () => {
@@ -125,15 +149,53 @@ export default function TablesPage() {
     await syncTable(tableCode, updated);
   };
 
+  const handleSavePromo = async (e) => {
+    e.preventDefault();
+    const { data } = await api.put('/tables/discount-setting', defaultPromo);
+    setDefaultPromo(data);
+    setPromoModalOpen(false);
+  };
+
+  const selectedData = tables.filter((t) => mergeCodes.includes(t.code));
+  const combinedItems = selectedData.flatMap((t) =>
+    t.items.map((it, idx) => ({ ...it, fromTable: t.code, idx })),
+  );
+  const rawSubtotal = selectedData.reduce((s, t) => s + (t.subtotal || 0), 0);
+  const discountAmount =
+    discountType === 'percent'
+      ? Math.round(
+          (rawSubtotal *
+            Math.min(100, Math.max(0, Number(discountValue) || 0))) /
+            100,
+        )
+      : Math.max(0, Number(discountValue) || 0);
+  const grandTotal = Math.max(0, rawSubtotal - discountAmount);
+
+  const splitSum =
+    (Number(splitPay.upi) || 0) +
+    (Number(splitPay.cash) || 0) +
+    (Number(splitPay.card) || 0);
+  const splitRemaining = grandTotal - splitSum;
+
   const handleBillAndMerge = async () => {
+    if (paymentMethod === 'Split' && Math.abs(splitRemaining) > 0.5) {
+      alert(
+        `Split payments must equal ₹${grandTotal} (Remaining: ₹${splitRemaining})`,
+      );
+      return;
+    }
+
     setBusy(true);
     try {
       const { data } = await api.post('/tables/bill', {
         tableCodes: mergeCodes,
         customerName: customerName || 'Walk-in Guest',
         customerPhone,
-        discount: Number(discount) || 0,
+        discount: discountAmount,
+        discountType,
+        discountValue: Number(discountValue) || 0,
         paymentMethod,
+        paymentBreakdown: paymentMethod === 'Split' ? splitPay : null,
         sendWhatsapp,
       });
       setReceiptData(data);
@@ -147,15 +209,6 @@ export default function TablesPage() {
     }
   };
 
-  const selectedData = tables.filter((t) => mergeCodes.includes(t.code));
-  const combinedItems = selectedData.flatMap((t) =>
-    t.items.map((it, idx) => ({ ...it, fromTable: t.code, idx })),
-  );
-  const grandTotal = Math.max(
-    0,
-    selectedData.reduce((s, t) => s + (t.subtotal || 0), 0) -
-      Number(discount || 0),
-  );
   const draftTotal = draftCart.reduce((s, d) => s + d.price * d.quantity, 0);
   const draftQty = draftCart.reduce((s, d) => s + d.quantity, 0);
   const occupiedOthers = tables.filter(
@@ -202,25 +255,41 @@ export default function TablesPage() {
 
   return (
     <div className='space-y-4 sm:space-y-6'>
-      <div>
-        <h1 className='text-xl sm:text-2xl font-bold text-white'>
-          Table Live Tabs
-        </h1>
-        <p className='text-xs text-neutral-400 mt-1'>
-          Tap any stool or table to add/edit drinks, merge open tabs, and
-          generate one combined bill
-        </p>
+      <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-3'>
+        <div>
+          <h1 className='text-xl sm:text-2xl font-bold text-white'>
+            Table Live Tabs
+          </h1>
+          <p className='text-xs text-neutral-400 mt-1'>
+            Tap any stool or table to add/edit drinks, merge open tabs, and
+            generate one combined bill
+          </p>
+        </div>
+
+        <button
+          onClick={() => setPromoModalOpen(true)}
+          className={`inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border cursor-pointer shrink-0 ${
+            defaultPromo.defaultDiscountActive
+              ? 'bg-amber-500/15 border-amber-500 text-amber-300'
+              : 'bg-[#111111] border-neutral-800 text-neutral-300 hover:text-white'
+          }`}
+        >
+          <Tag className='w-3.5 h-3.5' />
+          {defaultPromo.defaultDiscountActive
+            ? `Auto: ${defaultPromo.defaultDiscountLabel || 'Special'} (${
+                defaultPromo.defaultDiscountType === 'percent'
+                  ? `${defaultPromo.defaultDiscountValue}%`
+                  : `₹${defaultPromo.defaultDiscountValue}`
+              })`
+            : 'Special Day Discount'}
+        </button>
       </div>
 
       <div className='grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6'>
-        {/* Floor Map — vertical 90° rotated layout on mobile matching sketch, horizontal on desktop */}
+        {/* Floor Map — S1-S4 LEFT & T1-T2 RIGHT on mobile | S1-S4 TOP & T1-T2 BOTTOM on desktop */}
         <div className='xl:col-span-7 bg-[#0F0F0F] border border-neutral-800 rounded-2xl p-4 sm:p-5'>
           <div className='flex flex-col lg:flex-row items-center justify-between gap-6 lg:gap-4 py-2 lg:py-4'>
-            {/* Block 1: T1-T2 (left col) + S1-S4 (right col) on mobile | S1-S4 (top) + T1-T2 (bottom) on desktop */}
-            <div className='flex flex-row lg:flex-col-reverse items-start lg:items-start justify-between lg:justify-start gap-8 w-full max-w-[240px] lg:max-w-none lg:w-auto'>
-              <div className='flex flex-col lg:flex-row gap-5 lg:pl-1'>
-                {['T1', 'T2'].map((c) => renderSeat(c))}
-              </div>
+            <div className='flex flex-row lg:flex-col items-start justify-between lg:justify-start gap-8 w-full max-w-[240px] lg:max-w-none lg:w-auto'>
               <div className='flex flex-col items-center lg:items-start'>
                 <div className='flex flex-col lg:flex-row gap-2'>
                   {['S1', 'S2', 'S3', 'S4'].map((c) => renderSeat(c, true))}
@@ -229,9 +298,11 @@ export default function TablesPage() {
                   Single Stools
                 </p>
               </div>
+              <div className='flex flex-col lg:flex-row gap-5 lg:pl-1'>
+                {['T1', 'T2'].map((c) => renderSeat(c))}
+              </div>
             </div>
 
-            {/* Block 2: T6-T8 (left col) + T3-T5 (right col) on mobile | T3-T5 (top) + T6-T8 (bottom) on desktop */}
             <div className='flex flex-row lg:flex-col-reverse justify-between lg:justify-start gap-8 lg:gap-8 w-full max-w-[240px] lg:max-w-none lg:w-auto'>
               <div className='flex flex-col lg:flex-row gap-3'>
                 {['T6', 'T7', 'T8'].map((c) => renderSeat(c))}
@@ -241,7 +312,6 @@ export default function TablesPage() {
               </div>
             </div>
 
-            {/* Block 3: T9 centered at bottom on mobile | far right on desktop */}
             <div className='flex items-center justify-center'>
               {renderSeat('T9')}
             </div>
@@ -312,7 +382,7 @@ export default function TablesPage() {
                   </div>
                 )}
 
-              <div className='space-y-2 max-h-52 overflow-y-auto pr-1'>
+              <div className='space-y-2 max-h-48 overflow-y-auto pr-1'>
                 {combinedItems.map((it) => (
                   <div
                     key={`${it.fromTable}-${it.idx}`}
@@ -371,24 +441,116 @@ export default function TablesPage() {
                       onChange={(e) => setCustomerPhone(e.target.value)}
                       className='bg-[#151515] border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white'
                     />
-                    <select
-                      value={paymentMethod}
-                      onChange={(e) => setPaymentMethod(e.target.value)}
-                      className='bg-[#151515] border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white'
-                    >
-                      {['UPI', 'Cash', 'Card'].map((pm) => (
-                        <option key={pm}>{pm}</option>
-                      ))}
-                    </select>
+                  </div>
+
+                  <div className='flex items-center gap-2'>
+                    <div className='flex bg-[#080808] border border-neutral-800 rounded-xl p-0.5 shrink-0'>
+                      <button
+                        type='button'
+                        onClick={() => setDiscountType('flat')}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                          discountType === 'flat'
+                            ? 'bg-white text-black'
+                            : 'text-neutral-400'
+                        }`}
+                      >
+                        ₹
+                      </button>
+                      <button
+                        type='button'
+                        onClick={() => setDiscountType('percent')}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                          discountType === 'percent'
+                            ? 'bg-white text-black'
+                            : 'text-neutral-400'
+                        }`}
+                      >
+                        %
+                      </button>
+                    </div>
                     <input
                       type='number'
                       min='0'
-                      placeholder='Discount (₹)'
-                      value={discount}
-                      onChange={(e) => setDiscount(e.target.value)}
-                      className='bg-[#151515] border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white'
+                      max={discountType === 'percent' ? 100 : undefined}
+                      placeholder={
+                        discountType === 'percent' ? 'Discount %' : 'Discount ₹'
+                      }
+                      value={discountValue}
+                      onChange={(e) => setDiscountValue(e.target.value)}
+                      className='flex-1 bg-[#151515] border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white'
                     />
+                    {discountAmount > 0 && (
+                      <span className='text-[11px] text-amber-400 font-semibold shrink-0'>
+                        −{formatINR(discountAmount)}
+                      </span>
+                    )}
                   </div>
+
+                  <div className='grid grid-cols-4 gap-1.5'>
+                    {['UPI', 'Cash', 'Card', 'Split'].map((pm) => (
+                      <button
+                        key={pm}
+                        type='button'
+                        onClick={() => setPaymentMethod(pm)}
+                        className={`py-2 rounded-xl text-[11px] font-semibold border cursor-pointer ${
+                          paymentMethod === pm
+                            ? 'bg-amber-500/20 border-amber-500 text-amber-300'
+                            : 'bg-[#151515] border-neutral-800 text-neutral-400'
+                        }`}
+                      >
+                        {pm}
+                      </button>
+                    ))}
+                  </div>
+
+                  {paymentMethod === 'Split' && (
+                    <div className='p-3 rounded-xl bg-[#151515] border border-neutral-800 space-y-2'>
+                      <div className='grid grid-cols-3 gap-2'>
+                        <input
+                          type='number'
+                          min='0'
+                          placeholder='UPI ₹'
+                          value={splitPay.upi}
+                          onChange={(e) =>
+                            setSplitPay({ ...splitPay, upi: e.target.value })
+                          }
+                          className='bg-[#0D0D0D] border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-white'
+                        />
+                        <input
+                          type='number'
+                          min='0'
+                          placeholder='Cash ₹'
+                          value={splitPay.cash}
+                          onChange={(e) =>
+                            setSplitPay({ ...splitPay, cash: e.target.value })
+                          }
+                          className='bg-[#0D0D0D] border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-white'
+                        />
+                        <input
+                          type='number'
+                          min='0'
+                          placeholder='Card ₹'
+                          value={splitPay.card}
+                          onChange={(e) =>
+                            setSplitPay({ ...splitPay, card: e.target.value })
+                          }
+                          className='bg-[#0D0D0D] border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-white'
+                        />
+                      </div>
+                      <p
+                        className={`text-[11px] font-medium ${
+                          Math.abs(splitRemaining) <= 0.5
+                            ? 'text-emerald-400'
+                            : 'text-amber-400'
+                        }`}
+                      >
+                        {Math.abs(splitRemaining) <= 0.5
+                          ? `✓ Matched ₹${grandTotal}`
+                          : `Remaining to allocate: ₹${splitRemaining}`}
+                      </p>
+                    </div>
+                  )}
+
                   <label className='flex items-center gap-2 text-xs text-neutral-300 cursor-pointer'>
                     <input
                       type='checkbox'
@@ -413,11 +575,92 @@ export default function TablesPage() {
         </div>
       </div>
 
-      {/* Split-Pane Add / Edit Modal (2-tab switcher on mobile/tablet, side-by-side on desktop) */}
+      {/* Special Day Default Discount Modal */}
+      {promoModalOpen && (
+        <div className='fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3'>
+          <form
+            onSubmit={handleSavePromo}
+            className='w-full max-w-sm bg-[#111111] border border-neutral-800 rounded-2xl p-5 space-y-4'
+          >
+            <div className='flex items-center justify-between pb-3 border-b border-neutral-800'>
+              <h3 className='text-sm font-bold text-white'>
+                Special Day Default Discount
+              </h3>
+              <button
+                type='button'
+                onClick={() => setPromoModalOpen(false)}
+                className='text-neutral-400 hover:text-white cursor-pointer'
+              >
+                <X className='w-4 h-4' />
+              </button>
+            </div>
+            <label className='flex items-center gap-2 text-xs text-neutral-200 cursor-pointer'>
+              <input
+                type='checkbox'
+                checked={defaultPromo.defaultDiscountActive}
+                onChange={(e) =>
+                  setDefaultPromo({
+                    ...defaultPromo,
+                    defaultDiscountActive: e.target.checked,
+                  })
+                }
+                className='accent-amber-500'
+              />
+              Auto-apply this discount to every bill
+            </label>
+            <input
+              placeholder='Label (e.g., Weekend Special)'
+              value={defaultPromo.defaultDiscountLabel}
+              onChange={(e) =>
+                setDefaultPromo({
+                  ...defaultPromo,
+                  defaultDiscountLabel: e.target.value,
+                })
+              }
+              className='w-full bg-[#171717] border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white'
+            />
+            <div className='grid grid-cols-2 gap-2'>
+              <select
+                value={defaultPromo.defaultDiscountType}
+                onChange={(e) =>
+                  setDefaultPromo({
+                    ...defaultPromo,
+                    defaultDiscountType: e.target.value,
+                  })
+                }
+                className='bg-[#171717] border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white'
+              >
+                <option value='percent'>Percentage (%)</option>
+                <option value='flat'>Flat Amount (₹)</option>
+              </select>
+              <input
+                type='number'
+                min='0'
+                placeholder='Value'
+                value={defaultPromo.defaultDiscountValue}
+                onChange={(e) =>
+                  setDefaultPromo({
+                    ...defaultPromo,
+                    defaultDiscountValue: e.target.value,
+                  })
+                }
+                className='bg-[#171717] border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white'
+              />
+            </div>
+            <button
+              type='submit'
+              className='w-full py-2.5 rounded-xl bg-white text-black font-bold text-xs cursor-pointer'
+            >
+              Save Default Discount
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Split-Pane Add / Edit Modal */}
       {menuOpen && activeTable && (
         <div className='fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4'>
           <div className='w-full max-w-5xl bg-[#111111] border border-neutral-800 rounded-2xl overflow-hidden flex flex-col lg:grid lg:grid-cols-12 max-h-[92vh] sm:max-h-[88vh]'>
-            {/* Mobile/Tablet Header + Tabs */}
             <div className='lg:hidden p-4 border-b border-neutral-800 space-y-3 shrink-0'>
               <div className='flex items-center justify-between'>
                 <h3 className='text-sm font-bold text-white'>
@@ -456,7 +699,6 @@ export default function TablesPage() {
               </div>
             </div>
 
-            {/* Menu Grid */}
             <div
               className={`${
                 mobileModalTab === 'menu' ? 'flex' : 'hidden'
@@ -501,8 +743,6 @@ export default function TablesPage() {
                   );
                 })}
               </div>
-
-              {/* Mobile Save shortcut at bottom of menu tab */}
               <div className='lg:hidden pt-3 mt-3 border-t border-neutral-800 shrink-0'>
                 <button
                   onClick={handleSaveDraft}
@@ -516,7 +756,6 @@ export default function TablesPage() {
               </div>
             </div>
 
-            {/* Order List */}
             <div
               className={`${
                 mobileModalTab === 'order' ? 'flex' : 'hidden'

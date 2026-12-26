@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Minus, Plus, Trash2, Send, Receipt } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { formatINR } from '../../utils/formatCurrency';
+import api from '../../api/axiosInstance';
 
 const CHANNELS = ['Counter', 'Takeaway', 'Zomato', 'Swiggy'];
-const PAYMENTS = ['UPI', 'Cash', 'Card', 'Online Platform'];
+const PAYMENTS = ['UPI', 'Cash', 'Card', 'Split', 'Online Platform'];
 
 export default function OrderCart({ onCheckout, submitting }) {
   const {
@@ -18,24 +19,78 @@ export default function OrderCart({ onCheckout, submitting }) {
 
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
-  const [discount, setDiscount] = useState(0);
+  const [discountType, setDiscountType] = useState('flat'); // 'flat' | 'percent'
+  const [discountValue, setDiscountValue] = useState(0);
+  const [defaultPromo, setDefaultPromo] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState('UPI');
+  const [splitPay, setSplitPay] = useState({ upi: '', cash: '', card: '' });
   const [sendWhatsapp, setSendWhatsapp] = useState(true);
 
-  const grandTotal = Math.max(0, subtotal - Number(discount || 0));
+  const loadDefaultDiscount = async () => {
+    try {
+      const { data } = await api.get('/tables/discount-setting');
+      setDefaultPromo(data);
+      if (data.defaultDiscountActive && data.defaultDiscountValue > 0) {
+        setDiscountType(data.defaultDiscountType);
+        setDiscountValue(data.defaultDiscountValue);
+      }
+    } catch {
+      // ignore silently if setting endpoint isn't reachable yet
+    }
+  };
+
+  useEffect(() => {
+    loadDefaultDiscount();
+  }, []);
+
+  const discountAmount =
+    discountType === 'percent'
+      ? Math.round(
+          (subtotal * Math.min(100, Math.max(0, Number(discountValue) || 0))) /
+            100,
+        )
+      : Math.max(0, Number(discountValue) || 0);
+
+  const grandTotal = Math.max(0, subtotal - discountAmount);
+
+  const splitSum =
+    (Number(splitPay.upi) || 0) +
+    (Number(splitPay.cash) || 0) +
+    (Number(splitPay.card) || 0);
+  const splitRemaining = grandTotal - splitSum;
 
   const handlePlaceOrder = () => {
+    if (paymentMethod === 'Split' && Math.abs(splitRemaining) > 0.5) {
+      alert(
+        `Split payments must equal ₹${grandTotal} (Remaining: ₹${splitRemaining})`,
+      );
+      return;
+    }
+
     onCheckout({
       channel,
       customerName,
       customerPhone,
-      discount: Number(discount || 0),
+      discount: discountAmount,
+      discountType,
+      discountValue: Number(discountValue) || 0,
       paymentMethod,
+      paymentBreakdown: paymentMethod === 'Split' ? splitPay : null,
       sendWhatsapp,
       resetForm: () => {
         setCustomerName('');
         setCustomerPhone('');
-        setDiscount(0);
+        setSplitPay({ upi: '', cash: '', card: '' });
+        if (
+          defaultPromo?.defaultDiscountActive &&
+          defaultPromo?.defaultDiscountValue > 0
+        ) {
+          setDiscountType(defaultPromo.defaultDiscountType);
+          setDiscountValue(defaultPromo.defaultDiscountValue);
+        } else {
+          setDiscountType('flat');
+          setDiscountValue(0);
+        }
       },
     });
   };
@@ -150,32 +205,119 @@ export default function OrderCart({ onCheckout, submitting }) {
           <span className='text-white font-medium'>{formatINR(subtotal)}</span>
         </div>
 
-        <div className='flex items-center justify-between gap-3 text-xs text-neutral-400'>
-          <span>Discount (₹)</span>
-          <input
-            type='number'
-            min='0'
-            value={discount}
-            onChange={(e) => setDiscount(e.target.value)}
-            className='w-24 bg-[#151515] border border-neutral-800 rounded-lg px-2.5 py-1 text-right text-white focus:outline-none'
-          />
+        {/* Flat ₹ / Percent % Discount */}
+        <div className='flex items-center justify-between gap-2 text-xs text-neutral-400'>
+          <div className='flex items-center gap-1.5'>
+            <span>Discount</span>
+            <div className='flex bg-[#080808] border border-neutral-800 rounded-lg p-0.5'>
+              <button
+                type='button'
+                onClick={() => setDiscountType('flat')}
+                className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
+                  discountType === 'flat'
+                    ? 'bg-white text-black'
+                    : 'text-neutral-400'
+                }`}
+              >
+                ₹
+              </button>
+              <button
+                type='button'
+                onClick={() => setDiscountType('percent')}
+                className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
+                  discountType === 'percent'
+                    ? 'bg-white text-black'
+                    : 'text-neutral-400'
+                }`}
+              >
+                %
+              </button>
+            </div>
+          </div>
+
+          <div className='flex items-center gap-2'>
+            <input
+              type='number'
+              min='0'
+              max={discountType === 'percent' ? 100 : undefined}
+              value={discountValue}
+              onChange={(e) => setDiscountValue(e.target.value)}
+              className='w-20 bg-[#151515] border border-neutral-800 rounded-lg px-2.5 py-1 text-right text-white focus:outline-none'
+            />
+            {discountAmount > 0 && (
+              <span className='text-[11px] text-amber-400 font-semibold'>
+                −{formatINR(discountAmount)}
+              </span>
+            )}
+          </div>
         </div>
 
-        <div className='grid grid-cols-2 sm:grid-cols-4 gap-1.5'>
+        {/* Payment Modes */}
+        <div className='grid grid-cols-3 sm:grid-cols-5 gap-1.5'>
           {PAYMENTS.map((pm) => (
             <button
               key={pm}
+              type='button'
               onClick={() => setPaymentMethod(pm)}
-              className={`py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer truncate px-1 ${
+              className={`py-1.5 rounded-lg text-[10px] sm:text-[11px] font-medium border cursor-pointer truncate px-1 ${
                 paymentMethod === pm
                   ? 'bg-amber-500/20 border-amber-500 text-amber-300'
                   : 'bg-[#151515] border-neutral-800 text-neutral-400'
               }`}
             >
-              {pm}
+              {pm === 'Online Platform' ? 'Online' : pm}
             </button>
           ))}
         </div>
+
+        {/* Split / Part Payment Breakdown */}
+        {paymentMethod === 'Split' && (
+          <div className='p-2.5 rounded-xl bg-[#151515] border border-neutral-800 space-y-2'>
+            <div className='grid grid-cols-3 gap-2'>
+              <input
+                type='number'
+                min='0'
+                placeholder='UPI ₹'
+                value={splitPay.upi}
+                onChange={(e) =>
+                  setSplitPay({ ...splitPay, upi: e.target.value })
+                }
+                className='bg-[#0D0D0D] border border-neutral-700 rounded-lg px-2 py-1.5 text-xs text-white'
+              />
+              <input
+                type='number'
+                min='0'
+                placeholder='Cash ₹'
+                value={splitPay.cash}
+                onChange={(e) =>
+                  setSplitPay({ ...splitPay, cash: e.target.value })
+                }
+                className='bg-[#0D0D0D] border border-neutral-700 rounded-lg px-2 py-1.5 text-xs text-white'
+              />
+              <input
+                type='number'
+                min='0'
+                placeholder='Card ₹'
+                value={splitPay.card}
+                onChange={(e) =>
+                  setSplitPay({ ...splitPay, card: e.target.value })
+                }
+                className='bg-[#0D0D0D] border border-neutral-700 rounded-lg px-2 py-1.5 text-xs text-white'
+              />
+            </div>
+            <p
+              className={`text-[11px] font-medium ${
+                Math.abs(splitRemaining) <= 0.5
+                  ? 'text-emerald-400'
+                  : 'text-amber-400'
+              }`}
+            >
+              {Math.abs(splitRemaining) <= 0.5
+                ? `✓ Matched ₹${grandTotal}`
+                : `Remaining to allocate: ₹${splitRemaining}`}
+            </p>
+          </div>
+        )}
 
         <label className='flex items-center gap-2 text-xs text-neutral-300 cursor-pointer select-none'>
           <input
