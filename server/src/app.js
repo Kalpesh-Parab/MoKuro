@@ -8,6 +8,7 @@ import expenseRoutes from './routes/expenseRoutes.js';
 import customerRoutes from './routes/customerRoutes.js';
 import analyticsRoutes from './routes/analyticsRoutes.js';
 import userRoutes from './routes/userRoutes.js';
+import tableRoutes from './routes/tableRoutes.js';
 import { getWhatsAppStatus, logoutWhatsApp } from './services/whatsappService.js';
 import { protect } from './middleware/authMiddleware.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
@@ -46,7 +47,7 @@ app.use('/api/expenses', expenseRoutes);
 app.use('/api/customers', customerRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/users', userRoutes);
-
+app.use('/api/tables', tableRoutes);
 app.use(notFound);
 app.use(errorHandler);
 

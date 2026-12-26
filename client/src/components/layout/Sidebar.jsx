@@ -40,6 +40,12 @@ const allNavItems = [
     icon: ShieldCheck,
     roles: ['owner'],
   },
+  {
+    to: '/tables',
+    label: 'Table Live Tabs',
+    icon: LayoutGrid,
+    roles: ['owner', 'captain'],
+  },
 ];
 
 export default function Sidebar() {
@@ -49,7 +55,7 @@ export default function Sidebar() {
   );
 
   return (
-    <aside className='w-64 bg-[#0D0D0D] border-r border-neutral-800/80 flex flex-col justify-between min-h-screen shrink-0'>
+    <aside className='w-64 bg-[#0D0D0D] border-r border-neutral-800/80 flex flex-col justify-between max-h-screen shrink-0'>
       <div>
         <div className='px-6 py-5 border-b border-neutral-800/80'>
           <img

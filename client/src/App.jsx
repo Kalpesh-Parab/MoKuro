@@ -10,6 +10,7 @@ import MenuPage from './pages/MenuPage';
 import DashboardPage from './pages/DashboardPage';
 import CustomersPage from './pages/CustomersPage';
 import UsersPage from './pages/UsersPage';
+import TablesPage from './pages/TablesPage';
 
 function ProtectedRoute({ children, adminOnly = false }) {
   const { user } = useAuth();
@@ -34,6 +35,7 @@ export default function App() {
               }
             >
               <Route index element={<PosPage />} />
+              <Route path='tables' element={<TablesPage />} />
               <Route path='inventory' element={<InventoryPage />} />
               <Route
                 path='invoices'

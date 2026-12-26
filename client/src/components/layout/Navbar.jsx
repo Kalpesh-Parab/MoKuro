@@ -40,7 +40,7 @@ export default function Navbar() {
 
   return (
     <>
-      <header className='h-16 bg-[#0B0B0B] border-b border-neutral-800/80 px-6 flex items-center justify-between'>
+      <header className='h-30.5 bg-[#0B0B0B] border-b border-neutral-800/80 px-6 py-6 flex items-center justify-between'>
         <div className='text-sm text-neutral-400'>
           Welcome back,{' '}
           <span className='text-white font-medium'>

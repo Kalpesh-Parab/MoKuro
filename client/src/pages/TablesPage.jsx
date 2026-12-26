@@ -1,0 +1,438 @@
+import { useEffect, useState } from 'react';
+import { Plus, Trash2, Link2, Check, X } from 'lucide-react';
+import api from '../api/axiosInstance';
+import { formatINR } from '../utils/formatCurrency';
+import ReceiptPreview from '../components/pos/ReceiptPreview';
+
+export default function TablesPage() {
+  const [tables, setTables] = useState([]);
+  const [menu, setMenu] = useState([]);
+  const [selectedCode, setSelectedCode] = useState(null);
+  const [mergeCodes, setMergeCodes] = useState([]);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // Billing fields
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [discount, setDiscount] = useState(0);
+  const [paymentMethod, setPaymentMethod] = useState('UPI');
+  const [sendWhatsapp, setSendWhatsapp] = useState(true);
+  const [receiptData, setReceiptData] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const loadData = async () => {
+    const [tRes, mRes] = await Promise.all([
+      api.get('/tables'),
+      api.get('/menu'),
+    ]);
+    setTables(tRes.data);
+    setMenu(mRes.data);
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const byCode = (code) =>
+    tables.find((t) => t.code === code) || {
+      code,
+      status: 'vacant',
+      items: [],
+      subtotal: 0,
+    };
+  const activeTable = selectedCode ? byCode(selectedCode) : null;
+
+  const openTable = (code) => {
+    setSelectedCode(code);
+    setMergeCodes([code]);
+    const t = byCode(code);
+    setCustomerName(t.customerName || '');
+    setCustomerPhone(t.customerPhone || '');
+    setDiscount(0);
+  };
+
+  const toggleMergeTable = (code) => {
+    if (code === selectedCode) return;
+    setMergeCodes((prev) =>
+      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code],
+    );
+  };
+
+  const handleQuickAddItem = async (menuItem) => {
+    if (!selectedCode) return;
+    setBusy(true);
+    try {
+      await api.post(`/tables/${selectedCode}/items`, {
+        items: [{ menuItemId: menuItem._id, quantity: 1, addonIds: [] }],
+        customerName,
+        customerPhone,
+      });
+      await loadData();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Could not add item');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRemoveItem = async (itemIndex) => {
+    if (!selectedCode) return;
+    await api.delete(`/tables/${selectedCode}/items/${itemIndex}`);
+    await loadData();
+  };
+
+  const handleBillAndMerge = async () => {
+    if (mergeCodes.length === 0) return;
+    setBusy(true);
+    try {
+      const { data } = await api.post('/tables/bill', {
+        tableCodes: mergeCodes,
+        customerName: customerName || 'Walk-in Guest',
+        customerPhone,
+        discount: Number(discount) || 0,
+        paymentMethod,
+        sendWhatsapp,
+      });
+      setReceiptData(data);
+      setSelectedCode(null);
+      setMergeCodes([]);
+      await loadData();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Billing failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const selectedTablesData = tables.filter((t) => mergeCodes.includes(t.code));
+  const combinedItems = selectedTablesData.flatMap((t) =>
+    t.items.map((it) => ({ ...it, fromTable: t.code })),
+  );
+  const combinedSubtotal = selectedTablesData.reduce(
+    (sum, t) => sum + (t.subtotal || 0),
+    0,
+  );
+  const grandTotal = Math.max(0, combinedSubtotal - Number(discount || 0));
+
+  const renderSeat = (code, isCircle = false) => {
+    const t = byCode(code);
+    const isOccupied = t.status === 'occupied';
+    const isSelected = selectedCode === code;
+    const isMerged =
+      mergeCodes.includes(code) && selectedCode && code !== selectedCode;
+
+    return (
+      <button
+        key={code}
+        onClick={() => openTable(code)}
+        className={`relative flex flex-col items-center justify-center transition-all cursor-pointer border-2 select-none ${
+          isCircle ? 'w-16 h-16 rounded-full' : 'w-20 h-20 rounded-2xl'
+        } ${
+          isSelected
+            ? 'bg-amber-500/20 border-amber-400 text-white shadow-lg shadow-amber-500/20'
+            : isMerged
+              ? 'bg-amber-500/10 border-dashed border-amber-400 text-amber-300'
+              : isOccupied
+                ? 'bg-[#1a150b] border-amber-600/80 text-white hover:border-amber-400'
+                : 'bg-[#141414] border-neutral-800 text-neutral-400 hover:border-neutral-600 hover:text-white'
+        }`}
+      >
+        <span className='text-sm font-bold'>{code}</span>
+        {isOccupied && (
+          <span className='text-[10px] font-semibold text-amber-400 mt-0.5'>
+            ₹{t.subtotal}
+          </span>
+        )}
+        {isMerged && (
+          <span className='absolute -top-2 -right-2 w-5 h-5 rounded-full bg-amber-400 text-black flex items-center justify-center'>
+            <Link2 className='w-3 h-3' />
+          </span>
+        )}
+      </button>
+    );
+  };
+
+  const occupiedOthers = tables.filter(
+    (t) => t.status === 'occupied' && t.code !== selectedCode,
+  );
+
+  return (
+    <div className='space-y-6'>
+      <div>
+        <h1 className='text-2xl font-bold text-white'>Table Live Tabs</h1>
+        <p className='text-xs text-neutral-400 mt-1'>
+          Exact Mo-Kuro seating layout • Tap any stool or table to add drinks,
+          merge open tabs, and generate one combined bill
+        </p>
+      </div>
+
+      <div className='grid grid-cols-1 xl:grid-cols-12 gap-6'>
+        {/* Visual Floor Map mirroring Figma design */}
+        <div className='xl:col-span-7 bg-[#0F0F0F] border border-neutral-800 rounded-2xl p-6 overflow-x-auto'>
+          <div className='flex items-center justify-between mb-6 text-[11px] text-neutral-400'>
+            <div className='flex items-center gap-4'>
+              <span className='flex items-center gap-1.5'>
+                <span className='w-2.5 h-2.5 rounded-full bg-neutral-700' />{' '}
+                Vacant
+              </span>
+              <span className='flex items-center gap-1.5'>
+                <span className='w-2.5 h-2.5 rounded-full bg-amber-500' />{' '}
+                Occupied
+              </span>
+              <span className='flex items-center gap-1.5'>
+                <span className='w-2.5 h-2.5 rounded-full border border-dashed border-amber-400' />{' '}
+                Merged
+              </span>
+            </div>
+            <span>4 Single Stools • 9 Tables (Max 3)</span>
+          </div>
+
+          <div className='min-w-[600px] flex items-center justify-between gap-8 py-4'>
+            {/* Left Block: S1-S4 (top) & T1-T2 (bottom) */}
+            <div className='space-y-10'>
+              <div>
+                <div className='flex gap-3'>
+                  {['S1', 'S2', 'S3', 'S4'].map((c) => renderSeat(c, true))}
+                </div>
+                <p className='text-[10px] text-neutral-500 mt-2 uppercase tracking-wider'>
+                  Single Stools
+                </p>
+              </div>
+              <div className='flex gap-8 pl-2'>
+                {['T1', 'T2'].map((c) => renderSeat(c, false))}
+              </div>
+            </div>
+
+            {/* Center-Right Block: T3-T5 (top) & T6-T8 (bottom) */}
+            <div className='space-y-10'>
+              <div className='flex gap-6'>
+                {['T3', 'T4', 'T5'].map((c) => renderSeat(c, false))}
+              </div>
+              <div className='flex gap-6'>
+                {['T6', 'T7', 'T8'].map((c) => renderSeat(c, false))}
+              </div>
+            </div>
+
+            {/* Far Right End Table: T9 */}
+            <div className='flex items-center'>{renderSeat('T9', false)}</div>
+          </div>
+        </div>
+
+        {/* Right Panel: Selected Table Tab + Merge & Bill */}
+        <div className='xl:col-span-5 bg-[#0F0F0F] border border-neutral-800 rounded-2xl p-5 flex flex-col justify-between min-h-[420px]'>
+          {!activeTable ? (
+            <div className='flex-1 flex flex-col items-center justify-center text-center text-neutral-500 text-xs'>
+              Select a stool or table on the floor map to open its live tab.
+            </div>
+          ) : (
+            <div className='space-y-4'>
+              <div className='flex items-center justify-between border-b border-neutral-800 pb-3'>
+                <div>
+                  <h2 className='text-base font-bold text-white'>
+                    {mergeCodes.length > 1
+                      ? `Merged: ${mergeCodes.sort().join(' + ')}`
+                      : `${activeTable.type === 'single' ? 'Stool' : 'Table'} ${activeTable.code}`}
+                  </h2>
+                  <p className='text-[11px] text-neutral-400'>
+                    {activeTable.status === 'occupied'
+                      ? 'Open running tab'
+                      : 'Vacant — add drinks to open'}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setMenuOpen(true)}
+                  className='inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-black text-xs font-bold cursor-pointer hover:bg-neutral-200'
+                >
+                  <Plus className='w-3.5 h-3.5' /> Add Item
+                </button>
+              </div>
+
+              {/* Merge with other occupied tables */}
+              {occupiedOthers.length > 0 &&
+                activeTable.status === 'occupied' && (
+                  <div className='space-y-1.5'>
+                    <label className='text-[11px] text-amber-400 font-semibold flex items-center gap-1'>
+                      <Link2 className='w-3 h-3' /> Merge with another open
+                      table?
+                    </label>
+                    <div className='flex flex-wrap gap-2'>
+                      {occupiedOthers.map((ot) => {
+                        const active = mergeCodes.includes(ot.code);
+                        return (
+                          <button
+                            key={ot.code}
+                            onClick={() => toggleMergeTable(ot.code)}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-semibold border cursor-pointer flex items-center gap-1 ${
+                              active
+                                ? 'bg-amber-500 text-black border-amber-400'
+                                : 'bg-[#171717] text-neutral-300 border-neutral-700 hover:border-amber-500'
+                            }`}
+                          >
+                            {active && <Check className='w-3 h-3' />}
+                            {ot.code} (₹{ot.subtotal})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+              {/* Combined Items List */}
+              <div className='space-y-2 max-h-44 overflow-y-auto pr-1'>
+                {combinedItems.length === 0 ? (
+                  <p className='text-xs text-neutral-500 py-4 text-center'>
+                    No items added yet.
+                  </p>
+                ) : (
+                  combinedItems.map((it, idx) => (
+                    <div
+                      key={idx}
+                      className='flex items-center justify-between bg-[#151515] border border-neutral-800 rounded-xl px-3 py-2 text-xs'
+                    >
+                      <div>
+                        <span className='text-white font-medium'>
+                          {it.name} ×{it.quantity}
+                        </span>
+                        {mergeCodes.length > 1 && (
+                          <span className='ml-2 text-[10px] text-amber-400'>
+                            ({it.fromTable})
+                          </span>
+                        )}
+                      </div>
+                      <div className='flex items-center gap-2'>
+                        <span className='font-semibold text-white'>
+                          {formatINR(it.itemTotal)}
+                        </span>
+                        {it.fromTable === selectedCode && (
+                          <button
+                            onClick={() => handleRemoveItem(idx)}
+                            className='text-neutral-500 hover:text-red-400 cursor-pointer'
+                            title='Remove & Restore Stock'
+                          >
+                            <Trash2 className='w-3.5 h-3.5' />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Billing Inputs */}
+              {combinedItems.length > 0 && (
+                <div className='space-y-3 pt-3 border-t border-neutral-800'>
+                  <div className='grid grid-cols-2 gap-2'>
+                    <input
+                      type='text'
+                      placeholder='Guest Name'
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      className='bg-[#151515] border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white'
+                    />
+                    <input
+                      type='tel'
+                      placeholder='WhatsApp (10 digits)'
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      className='bg-[#151515] border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white'
+                    />
+                  </div>
+
+                  <div className='grid grid-cols-2 gap-2'>
+                    <select
+                      value={paymentMethod}
+                      onChange={(e) => setPaymentMethod(e.target.value)}
+                      className='bg-[#151515] border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white'
+                    >
+                      {['UPI', 'Cash', 'Card'].map((pm) => (
+                        <option key={pm} value={pm}>
+                          {pm}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type='number'
+                      min='0'
+                      placeholder='Discount (₹)'
+                      value={discount}
+                      onChange={(e) => setDiscount(e.target.value)}
+                      className='bg-[#151515] border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white'
+                    />
+                  </div>
+
+                  <label className='flex items-center gap-2 text-xs text-neutral-300 cursor-pointer'>
+                    <input
+                      type='checkbox'
+                      checked={sendWhatsapp}
+                      onChange={(e) => setSendWhatsapp(e.target.checked)}
+                    />
+                    Send branded PDF receipt via WhatsApp
+                  </label>
+
+                  <button
+                    onClick={handleBillAndMerge}
+                    disabled={busy}
+                    className='w-full py-3 rounded-xl bg-white text-black font-bold text-sm hover:bg-neutral-200 cursor-pointer'
+                  >
+                    {busy
+                      ? 'Processing...'
+                      : mergeCodes.length > 1
+                        ? `Merge & Generate Bill • ${formatINR(grandTotal)}`
+                        : `Generate Bill • ${formatINR(grandTotal)}`}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Quick Menu Picker Modal */}
+      {menuOpen && (
+        <div className='fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4'>
+          <div className='w-full max-w-2xl bg-[#111111] border border-neutral-800 rounded-2xl p-6 space-y-4 max-h-[85vh] overflow-y-auto'>
+            <div className='flex items-center justify-between pb-3 border-b border-neutral-800'>
+              <h3 className='text-base font-bold text-white'>
+                Add Drinks to {selectedCode}
+              </h3>
+              <button
+                onClick={() => setMenuOpen(false)}
+                className='text-neutral-400 hover:text-white cursor-pointer'
+              >
+                <X className='w-5 h-5' />
+              </button>
+            </div>
+            <div className='grid grid-cols-2 sm:grid-cols-3 gap-2.5'>
+              {menu.map((item) => (
+                <button
+                  key={item._id}
+                  disabled={!item.inStock || busy}
+                  onClick={() => handleQuickAddItem(item)}
+                  className={`p-3 rounded-xl border text-left transition-all ${
+                    item.inStock
+                      ? 'bg-[#171717] border-neutral-800 hover:border-amber-500 cursor-pointer'
+                      : 'bg-neutral-950 border-neutral-900 opacity-40 cursor-not-allowed'
+                  }`}
+                >
+                  <p className='text-xs font-bold text-white truncate'>
+                    {item.name}
+                  </p>
+                  <p className='text-[11px] text-amber-400 font-semibold mt-0.5'>
+                    {formatINR(item.price)}
+                  </p>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {receiptData && (
+        <ReceiptPreview
+          receiptData={receiptData}
+          onClose={() => setReceiptData(null)}
+        />
+      )}
+    </div>
+  );
+}
