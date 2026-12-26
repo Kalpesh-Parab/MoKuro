@@ -253,9 +253,10 @@ export default function TablesPage() {
       </div>
 
       <div className='grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6'>
-        {/* Floor Map */}
+        {/* Floor Map — Mobile: T9 top, T6-T8/T3-T5 middle, S1-S4/T1-T2 bottom | Desktop: unchanged */}
         <div className='xl:col-span-7 bg-[#0F0F0F] border border-neutral-800 rounded-2xl p-4 sm:p-5'>
-          <div className='flex flex-col lg:flex-row items-center justify-between gap-6 lg:gap-4 py-2 lg:py-4'>
+          <div className='flex flex-col-reverse lg:flex-row items-center justify-between gap-6 lg:gap-4 py-2 lg:py-4'>
+            {/* Bottom on mobile (Left on desktop): S1-S4 left + T1-T2 right */}
             <div className='flex flex-row lg:flex-col items-start justify-between lg:justify-start gap-8 w-full max-w-[240px] lg:max-w-none lg:w-auto'>
               <div className='flex flex-col items-center lg:items-start'>
                 <div className='flex flex-col lg:flex-row gap-2'>
@@ -270,6 +271,7 @@ export default function TablesPage() {
               </div>
             </div>
 
+            {/* Middle on mobile & desktop: T6-T8 left + T3-T5 right */}
             <div className='flex flex-row lg:flex-col-reverse justify-between lg:justify-start gap-8 lg:gap-8 w-full max-w-[240px] lg:max-w-none lg:w-auto'>
               <div className='flex flex-col lg:flex-row gap-3'>
                 {['T6', 'T7', 'T8'].map((c) => renderSeat(c))}
@@ -279,6 +281,7 @@ export default function TablesPage() {
               </div>
             </div>
 
+            {/* Top on mobile (Right on desktop): T9 */}
             <div className='flex items-center justify-center'>
               {renderSeat('T9')}
             </div>
