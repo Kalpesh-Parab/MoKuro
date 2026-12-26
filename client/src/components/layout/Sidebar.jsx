@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import {
   Coffee,
+  LayoutGrid,
   Package,
   Receipt,
   BookOpen,
