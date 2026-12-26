@@ -7,19 +7,32 @@ import api from '../../api/axiosInstance';
 const CHANNELS = ['Counter', 'Takeaway', 'Zomato', 'Swiggy'];
 const PAYMENTS = ['UPI', 'Cash', 'Card', 'Split', 'Online Platform'];
 
-export default function OrderCart({ onCheckout, submitting }) {
-  const {
-    cart,
-    setCart,
-    channel,
-    setChannel,
-    updateQuantity,
-    removeFromCart,
-    subtotal,
-  } = useCart();
+export default function OrderCart({
+  onCheckout,
+  submitting,
+  // Optional overrides for TablesPage
+  externalItems,
+  onExternalQtyChange,
+  onExternalRemove,
+  onExternalAddCustom,
+  initialCustomerName = '',
+  initialCustomerPhone = '',
+  hideChannels = false,
+  checkoutLabel = 'Generate Bill',
+}) {
+  const ctx = useCart();
+  const isExternal = Array.isArray(externalItems);
+  const items = isExternal ? externalItems : ctx.cart;
 
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
+  const subtotal = isExternal
+    ? items.reduce(
+        (sum, it) => sum + (it.itemTotal ?? it.unitPrice * it.quantity),
+        0,
+      )
+    : ctx.subtotal;
+
+  const [customerName, setCustomerName] = useState(initialCustomerName);
+  const [customerPhone, setCustomerPhone] = useState(initialCustomerPhone);
   const [discountType, setDiscountType] = useState('flat'); // 'flat' | 'percent'
   const [discountValue, setDiscountValue] = useState('');
   const [discountReason, setDiscountReason] = useState('');
@@ -32,6 +45,14 @@ export default function OrderCart({ onCheckout, submitting }) {
   const [showCustomForm, setShowCustomForm] = useState(false);
   const [customName, setCustomName] = useState('');
   const [customPrice, setCustomPrice] = useState('');
+
+  // Sync guest info when switching between tables
+  useEffect(() => {
+    if (isExternal) {
+      setCustomerName(initialCustomerName || '');
+      setCustomerPhone(initialCustomerPhone || '');
+    }
+  }, [isExternal, initialCustomerName, initialCustomerPhone]);
 
   const loadDefaultDiscount = async () => {
     try {
@@ -51,24 +72,28 @@ export default function OrderCart({ onCheckout, submitting }) {
     loadDefaultDiscount();
   }, []);
 
-  const handleAddCustomItem = (e) => {
+  const handleAddCustomItem = async (e) => {
     e.preventDefault();
     const priceNum = Number(customPrice);
     if (!customName.trim() || !priceNum || priceNum <= 0) return;
 
-    const customItem = {
+    const newItem = {
       cartKey: `custom_${Date.now()}`,
       menuItemId: null,
       isCustom: true,
       name: customName.trim(),
       basePrice: priceNum,
+      price: priceNum,
       addons: [],
       unitPrice: priceNum,
       quantity: 1,
+      itemTotal: priceNum,
     };
 
-    if (typeof setCart === 'function') {
-      setCart((prev) => [...prev, customItem]);
+    if (isExternal && typeof onExternalAddCustom === 'function') {
+      await onExternalAddCustom(newItem);
+    } else if (typeof ctx.setCart === 'function') {
+      ctx.setCart((prev) => [...prev, newItem]);
     } else {
       alert('Expose setCart from CartContext.jsx to add custom items.');
     }
@@ -94,6 +119,10 @@ export default function OrderCart({ onCheckout, submitting }) {
     (Number(splitPay.card) || 0);
   const splitRemaining = grandTotal - splitSum;
 
+  const availablePayments = hideChannels
+    ? ['UPI', 'Cash', 'Card', 'Split']
+    : PAYMENTS;
+
   const handlePlaceOrder = () => {
     if (paymentMethod === 'Split' && Math.abs(splitRemaining) > 0.5) {
       alert(
@@ -103,7 +132,7 @@ export default function OrderCart({ onCheckout, submitting }) {
     }
 
     onCheckout({
-      channel,
+      channel: isExternal ? 'Counter' : ctx.channel,
       customerName,
       customerPhone,
       discount: discountAmount,
@@ -137,29 +166,31 @@ export default function OrderCart({ onCheckout, submitting }) {
 
   return (
     <div className='bg-[#0F0F0F] border border-neutral-800/90 rounded-2xl p-4 sm:p-5 flex flex-col h-full'>
-      {/* Order Channel Switcher */}
-      <div className='grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-[#080808] p-1 rounded-xl border border-neutral-800/80 mb-4'>
-        {CHANNELS.map((ch) => (
-          <button
-            key={ch}
-            onClick={() => {
-              setChannel(ch);
-              if (ch === 'Zomato' || ch === 'Swiggy') {
-                setPaymentMethod('Online Platform');
-              } else if (paymentMethod === 'Online Platform') {
-                setPaymentMethod('UPI');
-              }
-            }}
-            className={`py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              channel === ch
-                ? 'bg-white text-black'
-                : 'text-neutral-400 hover:text-white'
-            }`}
-          >
-            {ch}
-          </button>
-        ))}
-      </div>
+      {/* Order Channel Switcher (hidden on TablesPage) */}
+      {!hideChannels && (
+        <div className='grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-[#080808] p-1 rounded-xl border border-neutral-800/80 mb-4'>
+          {CHANNELS.map((ch) => (
+            <button
+              key={ch}
+              onClick={() => {
+                ctx.setChannel(ch);
+                if (ch === 'Zomato' || ch === 'Swiggy') {
+                  setPaymentMethod('Online Platform');
+                } else if (paymentMethod === 'Online Platform') {
+                  setPaymentMethod('UPI');
+                }
+              }}
+              className={`py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                ctx.channel === ch
+                  ? 'bg-white text-black'
+                  : 'text-neutral-400 hover:text-white'
+              }`}
+            >
+              {ch}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Customer Info */}
       <div className='grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-3'>
@@ -235,64 +266,96 @@ export default function OrderCart({ onCheckout, submitting }) {
 
       {/* Cart Items */}
       <div className='flex-1 overflow-y-auto space-y-2.5 min-h-[140px] max-h-[300px] pr-1'>
-        {cart.length === 0 ? (
+        {items.length === 0 ? (
           <div className='h-36 flex flex-col items-center justify-center text-neutral-600 text-xs text-center'>
             <Receipt className='w-8 h-8 mb-2 opacity-40' />
-            <span>Tap any coffee or matcha item to start billing</span>
+            <span>
+              {isExternal
+                ? 'Tap "Add / Edit" or add a custom item'
+                : 'Tap any coffee or matcha item to start billing'}
+            </span>
           </div>
         ) : (
-          cart.map((item) => (
-            <div
-              key={item.cartKey}
-              className='bg-[#151515] border border-neutral-800/80 rounded-xl p-3 flex items-center justify-between gap-2'
-            >
-              <div className='min-w-0'>
-                <p className='text-sm font-medium text-white truncate'>
-                  {item.name}
-                  {item.isCustom && (
-                    <span className='ml-1.5 text-[10px] text-amber-400 font-semibold'>
-                      (Custom)
-                    </span>
-                  )}
-                </p>
-                {item.addons?.length > 0 && (
-                  <p className='text-[11px] text-amber-400 truncate'>
-                    + {item.addons.map((a) => a.name).join(', ')}
-                  </p>
-                )}
-                <p className='text-xs text-neutral-400 mt-0.5'>
-                  {formatINR(item.unitPrice)} × {item.quantity} ={' '}
-                  <span className='text-white font-semibold'>
-                    {formatINR(item.unitPrice * item.quantity)}
-                  </span>
-                </p>
-              </div>
+          items.map((item, idx) => {
+            const key = isExternal
+              ? `${item.fromTable || 'T'}-${item.idx ?? idx}`
+              : item.cartKey;
+            const unitPrice = item.unitPrice ?? item.basePrice ?? 0;
+            const lineTotal = item.itemTotal ?? unitPrice * item.quantity;
 
-              <div className='flex items-center gap-1 sm:gap-1.5 shrink-0'>
-                <button
-                  onClick={() => updateQuantity(item.cartKey, -1)}
-                  className='w-7 h-7 rounded-lg bg-neutral-800 hover:bg-neutral-700 flex items-center justify-center text-white cursor-pointer'
-                >
-                  <Minus className='w-3.5 h-3.5' />
-                </button>
-                <span className='w-5 sm:w-6 text-center text-xs font-bold'>
-                  {item.quantity}
-                </span>
-                <button
-                  onClick={() => updateQuantity(item.cartKey, 1)}
-                  className='w-7 h-7 rounded-lg bg-neutral-800 hover:bg-neutral-700 flex items-center justify-center text-white cursor-pointer'
-                >
-                  <Plus className='w-3.5 h-3.5' />
-                </button>
-                <button
-                  onClick={() => removeFromCart(item.cartKey)}
-                  className='w-7 h-7 rounded-lg text-neutral-500 hover:text-red-400 flex items-center justify-center cursor-pointer ml-0.5'
-                >
-                  <Trash2 className='w-3.5 h-3.5' />
-                </button>
+            return (
+              <div
+                key={key}
+                className='bg-[#151515] border border-neutral-800/80 rounded-xl p-3 flex items-center justify-between gap-2'
+              >
+                <div className='min-w-0'>
+                  <p className='text-sm font-medium text-white truncate'>
+                    {item.name}
+                    {item.isCustom && (
+                      <span className='ml-1.5 text-[10px] text-amber-400 font-semibold'>
+                        (Custom)
+                      </span>
+                    )}
+                    {item.tableLabel && (
+                      <span className='ml-1.5 text-[10px] text-amber-400'>
+                        ({item.tableLabel})
+                      </span>
+                    )}
+                  </p>
+                  {item.addons?.length > 0 && (
+                    <p className='text-[11px] text-amber-400 truncate'>
+                      + {item.addons.map((a) => a.name).join(', ')}
+                    </p>
+                  )}
+                  <p className='text-xs text-neutral-400 mt-0.5'>
+                    {formatINR(unitPrice)} × {item.quantity} ={' '}
+                    <span className='text-white font-semibold'>
+                      {formatINR(lineTotal)}
+                    </span>
+                  </p>
+                </div>
+
+                <div className='flex items-center gap-1 sm:gap-1.5 shrink-0'>
+                  <button
+                    disabled={submitting}
+                    onClick={() =>
+                      isExternal
+                        ? onExternalQtyChange?.(item, -1)
+                        : ctx.updateQuantity(item.cartKey, -1)
+                    }
+                    className='w-7 h-7 rounded-lg bg-neutral-800 hover:bg-neutral-700 flex items-center justify-center text-white cursor-pointer'
+                  >
+                    <Minus className='w-3.5 h-3.5' />
+                  </button>
+                  <span className='w-5 sm:w-6 text-center text-xs font-bold'>
+                    {item.quantity}
+                  </span>
+                  <button
+                    disabled={submitting}
+                    onClick={() =>
+                      isExternal
+                        ? onExternalQtyChange?.(item, 1)
+                        : ctx.updateQuantity(item.cartKey, 1)
+                    }
+                    className='w-7 h-7 rounded-lg bg-neutral-800 hover:bg-neutral-700 flex items-center justify-center text-white cursor-pointer'
+                  >
+                    <Plus className='w-3.5 h-3.5' />
+                  </button>
+                  <button
+                    disabled={submitting}
+                    onClick={() =>
+                      isExternal
+                        ? onExternalRemove?.(item)
+                        : ctx.removeFromCart(item.cartKey)
+                    }
+                    className='w-7 h-7 rounded-lg text-neutral-500 hover:text-red-400 flex items-center justify-center cursor-pointer ml-0.5'
+                  >
+                    <Trash2 className='w-3.5 h-3.5' />
+                  </button>
+                </div>
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 
@@ -365,8 +428,12 @@ export default function OrderCart({ onCheckout, submitting }) {
         </div>
 
         {/* Payment Modes */}
-        <div className='grid grid-cols-3 sm:grid-cols-5 gap-1.5'>
-          {PAYMENTS.map((pm) => (
+        <div
+          className={`grid gap-1.5 ${
+            hideChannels ? 'grid-cols-4' : 'grid-cols-3 sm:grid-cols-5'
+          }`}
+        >
+          {availablePayments.map((pm) => (
             <button
               key={pm}
               type='button'
@@ -452,12 +519,12 @@ export default function OrderCart({ onCheckout, submitting }) {
           </div>
 
           <button
-            disabled={cart.length === 0 || submitting}
+            disabled={items.length === 0 || submitting}
             onClick={handlePlaceOrder}
             className='px-4 sm:px-6 py-3 sm:py-3.5 rounded-xl bg-white text-black font-bold text-xs sm:text-sm hover:bg-neutral-200 transition-colors disabled:opacity-40 flex items-center gap-2 cursor-pointer shrink-0'
           >
             <Send className='w-4 h-4' />
-            <span>{submitting ? 'Billing...' : 'Generate Bill'}</span>
+            <span>{submitting ? 'Billing...' : checkoutLabel}</span>
           </button>
         </div>
       </div>
