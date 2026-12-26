@@ -10,10 +10,17 @@ const LOGO_PATH = path.resolve(__dirname, '../assets/MokuroLogoWhite.png');
 export const generateReceiptPdfBuffer = (order) => {
   return new Promise((resolve, reject) => {
     try {
-      const estimatedHeight = 295 + order.items.length * 28;
+      const pageWidth = 226; // 80mm thermal width
+      const margin = 14;
+      const contentWidth = pageWidth - margin * 2; // 198pt
+
+      const extraSplitLines =
+        order.paymentMethod === 'Split' && order.paymentBreakdown ? 36 : 0;
+      const estimatedHeight = 320 + order.items.length * 28 + extraSplitLines;
+
       const doc = new PDFDocument({
-        size: [226, estimatedHeight], // 80mm thermal width
-        margins: { top: 14, bottom: 14, left: 14, right: 14 },
+        size: [pageWidth, estimatedHeight],
+        margins: { top: margin, bottom: margin, left: margin, right: margin },
         compress: true,
       });
 
@@ -23,119 +30,208 @@ export const generateReceiptPdfBuffer = (order) => {
       doc.on('error', reject);
 
       // Clean White Header Banner with MokuroLogoWhite.png
-      doc.rect(0, 0, 226, 78).fill('#FFFFFF');
+      doc.rect(0, 0, pageWidth, 78).fill('#FFFFFF');
 
       if (fs.existsSync(LOGO_PATH)) {
-        doc.image(LOGO_PATH, 68, 10, { width: 90 });
+        doc.image(LOGO_PATH, (pageWidth - 90) / 2, 10, { width: 90 });
       } else {
         doc
           .fillColor('#111111')
           .font('Helvetica-Bold')
           .fontSize(18)
-          .text('mo kuro', 0, 18, { align: 'center' });
+          .text('mo kuro', margin, 18, {
+            width: contentWidth,
+            align: 'center',
+          });
       }
 
       doc
         .fillColor('#444444')
         .font('Helvetica')
         .fontSize(7.5)
-        .text('Rambaug Colony, Kothrud, Pune', 0, 58, { align: 'center' });
+        .text('Rambaug Colony, Kothrud, Pune', margin, 58, {
+          width: contentWidth,
+          align: 'center',
+        });
 
       // Subtle header divider line
-      doc.moveTo(14, 76).lineTo(212, 76).stroke('#E5E5E5');
+      doc
+        .moveTo(margin, 76)
+        .lineTo(pageWidth - margin, 76)
+        .stroke('#E5E5E5');
 
-      doc.y = 86;
-      doc.fillColor('#111111');
+      let y = 86;
 
-      // Bill Metadata
-      doc.font('Helvetica-Bold').fontSize(8.5).text('D K Crest LLP');
+      // Bill Metadata (explicit x = margin and full contentWidth)
+      doc
+        .fillColor('#111111')
+        .font('Helvetica-Bold')
+        .fontSize(8.5)
+        .text('D K Crest LLP', margin, y, { width: contentWidth });
+      y += 13;
+
       doc
         .font('Helvetica-Bold')
         .fontSize(8.5)
-        .text(`Bill No: ${order.orderNumber}`, { continued: true });
-      doc.font('Helvetica').text(`   (${order.channel})`, { align: 'right' });
+        .text(`Bill No: ${order.orderNumber}`, margin, y, {
+          width: contentWidth * 0.65,
+        });
+      doc
+        .font('Helvetica')
+        .fontSize(8)
+        .text(`(${order.channel})`, margin + contentWidth * 0.65, y, {
+          width: contentWidth * 0.35,
+          align: 'right',
+        });
+      y += 13;
 
       doc
         .fontSize(7.5)
         .fillColor('#555555')
-        .text(`Date: ${new Date(order.createdAt).toLocaleString('en-IN')}`)
-        .text(`Guest: ${order.customerName}`);
+        .text(
+          `Date: ${new Date(order.createdAt).toLocaleString('en-IN')}`,
+          margin,
+          y,
+          {
+            width: contentWidth,
+          },
+        );
+      y += 11;
+
+      doc.text(`Guest: ${order.customerName}`, margin, y, {
+        width: contentWidth,
+      });
+      y += 14;
 
       // Divider
-      doc.moveDown(0.5);
       doc
-        .moveTo(14, doc.y)
-        .lineTo(212, doc.y)
+        .moveTo(margin, y)
+        .lineTo(pageWidth - margin, y)
         .dash(2, { space: 2 })
-        .stroke('#CCCCCC');
-      doc.undash().moveDown(0.5);
+        .stroke('#CCCCCC')
+        .undash();
+      y += 10;
 
       // Line Items
       for (const item of order.items) {
-        const yStart = doc.y;
         doc
           .fillColor('#111111')
           .font('Helvetica-Bold')
           .fontSize(8.5)
-          .text(`${item.name} x${item.quantity}`, 14, yStart, { width: 145 });
+          .text(`${item.name} x${item.quantity}`, margin, y, { width: 138 });
 
         doc
           .font('Helvetica-Bold')
           .fontSize(8.5)
-          .text(`Rs.${item.itemTotal}`, 155, yStart, {
-            width: 57,
+          .text(`Rs.${item.itemTotal}`, margin + 138, y, {
+            width: 60,
             align: 'right',
           });
+        y += 13;
 
         if (item.addons && item.addons.length > 0) {
           doc
             .fillColor('#666666')
             .font('Helvetica')
             .fontSize(7)
-            .text(`+ ${item.addons.map((a) => a.name).join(', ')}`, 18, doc.y);
+            .text(
+              `+ ${item.addons.map((a) => a.name).join(', ')}`,
+              margin + 4,
+              y,
+              {
+                width: contentWidth - 4,
+              },
+            );
+          y += 10;
         }
-        doc.moveDown(0.35);
       }
 
       // Divider
-      doc.moveDown(0.2);
+      y += 4;
       doc
-        .moveTo(14, doc.y)
-        .lineTo(212, doc.y)
+        .moveTo(margin, y)
+        .lineTo(pageWidth - margin, y)
         .dash(2, { space: 2 })
-        .stroke('#CCCCCC');
-      doc.undash().moveDown(0.5);
+        .stroke('#CCCCCC')
+        .undash();
+      y += 10;
 
-      // Totals
-      if (order.discount > 0) {
+      // Totals helper (always spans full contentWidth)
+      const drawRow = (
+        label,
+        value,
+        bold = false,
+        size = 8,
+        color = '#555555',
+      ) => {
         doc
-          .fillColor('#555555')
-          .font('Helvetica')
-          .fontSize(8)
-          .text(`Subtotal: Rs.${order.subtotal}`, { align: 'right' })
-          .text(`Discount: -Rs.${order.discount}`, { align: 'right' });
+          .fillColor(color)
+          .font(bold ? 'Helvetica-Bold' : 'Helvetica')
+          .fontSize(size)
+          .text(label, margin, y, { width: contentWidth * 0.62 });
+        doc
+          .font(bold ? 'Helvetica-Bold' : 'Helvetica')
+          .fontSize(size)
+          .text(value, margin + contentWidth * 0.62, y, {
+            width: contentWidth * 0.38,
+            align: 'right',
+          });
+        y += size + 5;
+      };
+
+      if (order.discount > 0) {
+        drawRow('Subtotal:', `Rs.${order.subtotal}`, false, 8, '#555555');
+        drawRow(
+          order.discountType === 'percent' && order.discountValue > 0
+            ? `Discount (${order.discountValue}%):`
+            : 'Discount:',
+          `-Rs.${order.discount}`,
+          false,
+          8,
+          '#555555',
+        );
       }
 
-      doc
-        .fillColor('#000000')
-        .font('Helvetica-Bold')
-        .fontSize(10.5)
-        .text(`TOTAL (${order.paymentMethod}): Rs.${order.grandTotal}`, {
-          align: 'right',
-        });
+      drawRow(
+        `TOTAL (${order.paymentMethod}):`,
+        `Rs.${order.grandTotal}`,
+        true,
+        9.5,
+        '#000000',
+      );
 
-      // Footer
-      doc.moveDown(1);
+      // Split Payment breakdown
+      if (order.paymentMethod === 'Split' && order.paymentBreakdown) {
+        const { upi = 0, cash = 0, card = 0 } = order.paymentBreakdown;
+        y += 2;
+        if (upi > 0)
+          drawRow('  Paid via UPI:', `Rs.${upi}`, false, 7.5, '#555555');
+        if (cash > 0)
+          drawRow('  Paid via Cash:', `Rs.${cash}`, false, 7.5, '#555555');
+        if (card > 0)
+          drawRow('  Paid via Card:', `Rs.${card}`, false, 7.5, '#555555');
+      }
+
+      // Footer (centered across full contentWidth)
+      y += 14;
       doc
         .fillColor('#444444')
         .font('Helvetica-Bold')
         .fontSize(8)
-        .text('Thank you for sipping with Mo-Kuro!', { align: 'center' });
+        .text('Thank you for sipping with Mo-Kuro!', margin, y, {
+          width: contentWidth,
+          align: 'center',
+        });
+      y += 12;
+
       doc
         .fillColor('#777777')
         .font('Helvetica')
         .fontSize(7)
-        .text('Crafted fresh in Kothrud • See you soon', { align: 'center' });
+        .text('Crafted fresh in Kothrud • See you soon', margin, y, {
+          width: contentWidth,
+          align: 'center',
+        });
 
       doc.end();
     } catch (err) {

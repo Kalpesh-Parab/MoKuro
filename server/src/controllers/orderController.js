@@ -10,10 +10,10 @@ import {
 } from '../services/whatsappService.js';
 import { generateReceiptPdfBuffer } from '../utils/generateReceiptPdf.js';
 
-// Helper to compute total ingredient requirements for a list of resolved order items
 const calculateIngredientUsage = async (orderItems) => {
   const usageMap = new Map();
   for (const item of orderItems) {
+    if (item.isCustom || !item.menuItem) continue;
     const menuDoc = await MenuItem.findById(item.menuItem);
     if (menuDoc) {
       for (const rec of menuDoc.recipe) {
@@ -49,7 +49,11 @@ export const createOrder = async (req, res, next) => {
       customerName = 'Walk-in Guest',
       customerPhone = '',
       discount = 0,
+      discountType = 'flat',
+      discountValue = 0,
+      discountReason = '',
       paymentMethod = 'UPI',
+      paymentBreakdown = null,
       sendWhatsapp = false,
     } = req.body;
 
@@ -63,13 +67,33 @@ export const createOrder = async (req, res, next) => {
     let subtotal = 0;
 
     for (const cartItem of items) {
+      const qty = Math.max(1, Number(cartItem.quantity) || 1);
+
+      // Custom item — no DB lookup or stock deduction
+      if (cartItem.isCustom || !cartItem.menuItemId) {
+        const customPrice = Math.max(
+          0,
+          Number(cartItem.price ?? cartItem.basePrice) || 0,
+        );
+        const itemTotal = customPrice * qty;
+        subtotal += itemTotal;
+        resolvedItems.push({
+          menuItem: null,
+          isCustom: true,
+          name: (cartItem.name || 'Custom Item').trim(),
+          basePrice: customPrice,
+          addons: [],
+          quantity: qty,
+          itemTotal,
+        });
+        continue;
+      }
+
       const menuDoc = await MenuItem.findById(cartItem.menuItemId);
       if (!menuDoc) {
         res.status(404);
         throw new Error('Menu item not found');
       }
-
-      const qty = Number(cartItem.quantity) || 1;
 
       for (const rec of menuDoc.recipe) {
         const key = String(rec.ingredient);
@@ -106,6 +130,7 @@ export const createOrder = async (req, res, next) => {
 
       resolvedItems.push({
         menuItem: menuDoc._id,
+        isCustom: false,
         name: menuDoc.name,
         basePrice: menuDoc.price,
         addons: resolvedAddons,
@@ -141,7 +166,16 @@ export const createOrder = async (req, res, next) => {
       ? parseInt(lastOrder.orderNumber.replace('MK-', ''), 10)
       : 1000;
     const orderNumber = `MK-${(isNaN(lastNum) ? 1000 : lastNum) + 1}`;
-    const grandTotal = Math.max(0, subtotal - Number(discount || 0));
+
+    const computedDiscount =
+      discountType === 'percent'
+        ? Math.round(
+            (subtotal *
+              Math.min(100, Math.max(0, Number(discountValue) || 0))) /
+              100,
+          )
+        : Math.max(0, Number(discount || discountValue) || 0);
+    const grandTotal = Math.max(0, subtotal - computedDiscount);
 
     const order = await Order.create({
       orderNumber,
@@ -150,9 +184,20 @@ export const createOrder = async (req, res, next) => {
       customerPhone: customerPhone.trim(),
       items: resolvedItems,
       subtotal,
-      discount: Number(discount || 0),
+      discount: computedDiscount,
+      discountType,
+      discountValue: Number(discountValue || discount || 0),
+      discountReason: computedDiscount > 0 ? discountReason.trim() : '',
       grandTotal,
       paymentMethod,
+      paymentBreakdown:
+        paymentMethod === 'Split' && paymentBreakdown
+          ? {
+              upi: Number(paymentBreakdown.upi) || 0,
+              cash: Number(paymentBreakdown.cash) || 0,
+              card: Number(paymentBreakdown.card) || 0,
+            }
+          : undefined,
     });
 
     const cleanPhone = customerPhone.replace(/\D/g, '').slice(-10);
@@ -222,10 +267,10 @@ export const updateOrder = async (req, res, next) => {
       channel,
       paymentMethod,
       discount,
+      discountReason,
       items,
     } = req.body;
 
-    // If items array was edited, reconcile inventory differences
     if (Array.isArray(items) && items.length > 0) {
       const oldUsage = await calculateIngredientUsage(order.items);
 
@@ -233,9 +278,25 @@ export const updateOrder = async (req, res, next) => {
       let newSubtotal = 0;
 
       for (const it of items) {
+        const qty = Math.max(1, Number(it.quantity) || 1);
+        if (it.isCustom || (!it.menuItem && !it.menuItemId)) {
+          const basePrice = Math.max(0, Number(it.basePrice ?? it.price) || 0);
+          const itemTotal = basePrice * qty;
+          newSubtotal += itemTotal;
+          newResolvedItems.push({
+            menuItem: null,
+            isCustom: true,
+            name: (it.name || 'Custom Item').trim(),
+            basePrice,
+            addons: [],
+            quantity: qty,
+            itemTotal,
+          });
+          continue;
+        }
+
         const menuDoc = await MenuItem.findById(it.menuItemId || it.menuItem);
         if (!menuDoc) continue;
-        const qty = Math.max(1, Number(it.quantity) || 1);
 
         const resolvedAddons = Array.isArray(it.addons) ? it.addons : [];
         const addonsTotal = resolvedAddons.reduce(
@@ -247,6 +308,7 @@ export const updateOrder = async (req, res, next) => {
 
         newResolvedItems.push({
           menuItem: menuDoc._id,
+          isCustom: false,
           name: menuDoc.name,
           basePrice: menuDoc.price,
           addons: resolvedAddons,
@@ -257,7 +319,6 @@ export const updateOrder = async (req, res, next) => {
 
       const newUsage = await calculateIngredientUsage(newResolvedItems);
 
-      // Net change = newUsage - oldUsage
       const allIngIds = new Set([...oldUsage.keys(), ...newUsage.keys()]);
       const netDeductions = new Map();
 
@@ -299,6 +360,8 @@ export const updateOrder = async (req, res, next) => {
     if (channel) order.channel = channel;
     if (paymentMethod) order.paymentMethod = paymentMethod;
     if (discount !== undefined) order.discount = Number(discount) || 0;
+    if (discountReason !== undefined)
+      order.discountReason = discountReason.trim();
     order.grandTotal = Math.max(0, order.subtotal - order.discount);
 
     await order.save();
@@ -326,7 +389,6 @@ export const deleteOrder = async (req, res, next) => {
       throw new Error('Invoice not found');
     }
 
-    // Restore consumed ingredients back to inventory
     const usageMap = await calculateIngredientUsage(order.items);
     const bulkOps = Array.from(usageMap.entries()).map(([ingId, qty]) => ({
       updateOne: {
@@ -338,7 +400,6 @@ export const deleteOrder = async (req, res, next) => {
       await Ingredient.bulkWrite(bulkOps);
     }
 
-    // Roll back Customer CRM spend/visit count if applicable
     const cleanPhone = (order.customerPhone || '')
       .replace(/\D/g, '')
       .slice(-10);

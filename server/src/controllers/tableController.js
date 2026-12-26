@@ -38,6 +38,9 @@ const ensureTablesSeeded = async () => {
 const calcUsage = async (items) => {
   const usageMap = new Map();
   for (const item of items) {
+    // Skip custom items (no recipe/stock deduction)
+    if (item.isCustom || !item.menuItem) continue;
+
     const menuDoc = await MenuItem.findById(item.menuItem);
     if (menuDoc) {
       for (const rec of menuDoc.recipe) {
@@ -75,7 +78,6 @@ export const getTables = async (req, res, next) => {
   }
 };
 
-// Replace the entire table's items in 1 API call (handles add, edit qty, remove & stock diff)
 export const syncTableItems = async (req, res, next) => {
   try {
     const { items = [], customerName, customerPhone } = req.body;
@@ -86,13 +88,29 @@ export const syncTableItems = async (req, res, next) => {
     }
 
     const oldUsage = await calcUsage(table.items);
-
     const newResolvedItems = [];
+
     for (const it of items) {
-      const menuDoc = await MenuItem.findById(it.menuItemId || it.menuItem);
-      if (!menuDoc) continue;
       const qty = Math.max(0, Number(it.quantity) || 0);
       if (qty === 0) continue;
+
+      // Custom item — no DB lookup or stock check
+      if (it.isCustom || (!it.menuItemId && !it.menuItem)) {
+        const basePrice = Math.max(0, Number(it.basePrice ?? it.price) || 0);
+        newResolvedItems.push({
+          menuItem: null,
+          isCustom: true,
+          name: (it.name || 'Custom Item').trim(),
+          basePrice,
+          addons: [],
+          quantity: qty,
+          itemTotal: basePrice * qty,
+        });
+        continue;
+      }
+
+      const menuDoc = await MenuItem.findById(it.menuItemId || it.menuItem);
+      if (!menuDoc) continue;
 
       const resolvedAddons = Array.isArray(it.addons) ? it.addons : [];
       const addonsTotal = resolvedAddons.reduce(
@@ -102,6 +120,7 @@ export const syncTableItems = async (req, res, next) => {
 
       newResolvedItems.push({
         menuItem: menuDoc._id,
+        isCustom: false,
         name: menuDoc.name,
         basePrice: menuDoc.price,
         addons: resolvedAddons,
@@ -174,7 +193,6 @@ export const syncTableItems = async (req, res, next) => {
   }
 };
 
-// Bill a single table OR merge 2+ open tables into one Order + WhatsApp PDF
 export const billAndMergeTables = async (req, res, next) => {
   try {
     const {
@@ -184,6 +202,7 @@ export const billAndMergeTables = async (req, res, next) => {
       discount = 0,
       discountType = 'flat',
       discountValue = 0,
+      discountReason = '',
       paymentMethod = 'UPI',
       paymentBreakdown = null,
       sendWhatsapp = false,
@@ -234,6 +253,7 @@ export const billAndMergeTables = async (req, res, next) => {
       discount: computedDiscount,
       discountType,
       discountValue: Number(discountValue || discount || 0),
+      discountReason: computedDiscount > 0 ? discountReason.trim() : '',
       grandTotal,
       paymentMethod,
       paymentBreakdown:

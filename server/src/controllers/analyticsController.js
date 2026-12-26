@@ -41,19 +41,41 @@ export const getDashboardAnalytics = async (req, res, next) => {
     const { start, end } = getDateRange(filter, startDate, endDate);
 
     const [orders, expenses] = await Promise.all([
-      Order.find({ createdAt: { $gte: start, $lte: end } }).sort({ createdAt: 1 }),
+      Order.find({ createdAt: { $gte: start, $lte: end } }).sort({
+        createdAt: 1,
+      }),
       Expense.find({ date: { $gte: start, $lte: end } }).sort({ date: 1 }),
     ]);
 
     const totalRevenue = orders.reduce((sum, o) => sum + o.grandTotal, 0);
+    const totalDiscounts = orders.reduce(
+      (sum, o) => sum + (o.discount || 0),
+      0,
+    );
+    const discountedOrdersCount = orders.filter(
+      (o) => (o.discount || 0) > 0,
+    ).length;
     const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
     const netProfit = totalRevenue - totalExpenses;
 
-    // Channel breakdown (Counter, Takeaway, Zomato, Swiggy)
+    // Channel breakdown
     const channelStats = orders.reduce((acc, o) => {
       acc[o.channel] = (acc[o.channel] || 0) + o.grandTotal;
       return acc;
     }, {});
+
+    // Real Payment breakdown (unpacks Split orders accurately)
+    const paymentStats = { UPI: 0, Cash: 0, Card: 0, 'Online Platform': 0 };
+    for (const o of orders) {
+      if (o.paymentMethod === 'Split' && o.paymentBreakdown) {
+        paymentStats.UPI += Number(o.paymentBreakdown.upi) || 0;
+        paymentStats.Cash += Number(o.paymentBreakdown.cash) || 0;
+        paymentStats.Card += Number(o.paymentBreakdown.card) || 0;
+      } else {
+        paymentStats[o.paymentMethod] =
+          (paymentStats[o.paymentMethod] || 0) + o.grandTotal;
+      }
+    }
 
     // Top selling items
     const itemSales = {};
@@ -67,31 +89,49 @@ export const getDashboardAnalytics = async (req, res, next) => {
       .sort((a, b) => b.count - a.count)
       .slice(0, 5);
 
-    // Daily trend series for charts
+    // Daily trend
     const trendMap = {};
     for (const o of orders) {
-      const dayKey = new Date(o.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
-      if (!trendMap[dayKey]) trendMap[dayKey] = { date: dayKey, revenue: 0, expenses: 0 };
+      const dayKey = new Date(o.createdAt).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+      });
+      if (!trendMap[dayKey]) {
+        trendMap[dayKey] = { date: dayKey, revenue: 0, expenses: 0 };
+      }
       trendMap[dayKey].revenue += o.grandTotal;
     }
     for (const e of expenses) {
-      const dayKey = new Date(e.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
-      if (!trendMap[dayKey]) trendMap[dayKey] = { date: dayKey, revenue: 0, expenses: 0 };
+      const dayKey = new Date(e.date).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+      });
+      if (!trendMap[dayKey]) {
+        trendMap[dayKey] = { date: dayKey, revenue: 0, expenses: 0 };
+      }
       trendMap[dayKey].expenses += e.amount;
     }
+
+    const highDiscountOrders = orders
+      .filter((o) => o.subtotal > 0 && (o.discount || 0) / o.subtotal >= 0.5)
+      .reverse();
 
     res.json({
       summary: {
         totalRevenue,
         totalExpenses,
         netProfit,
+        totalDiscounts,
+        discountedOrdersCount,
         orderCount: orders.length,
       },
       channelStats,
+      paymentStats,
       topItems,
       trend: Object.values(trendMap),
       recentOrders: orders.slice(-10).reverse(),
       recentExpenses: expenses.slice(-10).reverse(),
+      highDiscountOrders,
     });
   } catch (error) {
     next(error);

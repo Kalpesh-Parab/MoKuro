@@ -5,8 +5,10 @@ const orderItemSchema = new mongoose.Schema(
     menuItem: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'MenuItem',
-      required: true,
+      required: false,
+      default: null,
     },
+    isCustom: { type: Boolean, default: false },
     name: { type: String, required: true },
     basePrice: { type: Number, required: true },
     addons: [
@@ -19,7 +21,7 @@ const orderItemSchema = new mongoose.Schema(
     quantity: { type: Number, required: true, min: 1 },
     itemTotal: { type: Number, required: true },
   },
-  { _id: false }
+  { _id: false },
 );
 
 const orderSchema = new mongoose.Schema(
@@ -36,7 +38,8 @@ const orderSchema = new mongoose.Schema(
     subtotal: { type: Number, required: true },
     discount: { type: Number, default: 0 },
     discountType: { type: String, enum: ['flat', 'percent'], default: 'flat' },
-    discountValue: { type: Number, default: 0 }, // e.g., 15 for 15% or 50 for ₹50
+    discountValue: { type: Number, default: 0 },
+    discountReason: { type: String, trim: true, default: '' },
     grandTotal: { type: Number, required: true },
     paymentBreakdown: {
       upi: { type: Number, default: 0 },
@@ -50,7 +53,7 @@ const orderSchema = new mongoose.Schema(
     },
     whatsappSent: { type: Boolean, default: false },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 export default mongoose.model('Order', orderSchema);

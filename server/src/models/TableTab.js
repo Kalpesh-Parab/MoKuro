@@ -5,8 +5,10 @@ const tabItemSchema = new mongoose.Schema(
     menuItem: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'MenuItem',
-      required: true,
+      required: false,
+      default: null,
     },
+    isCustom: { type: Boolean, default: false },
     name: { type: String, required: true },
     basePrice: { type: Number, required: true },
     addons: [
@@ -19,7 +21,7 @@ const tabItemSchema = new mongoose.Schema(
     quantity: { type: Number, required: true, min: 1 },
     itemTotal: { type: Number, required: true },
   },
-  { _id: false },
+  { _id: false }
 );
 
 const tableTabSchema = new mongoose.Schema(
@@ -34,7 +36,7 @@ const tableTabSchema = new mongoose.Schema(
     subtotal: { type: Number, default: 0 },
     openedAt: { type: Date, default: null },
   },
-  { timestamps: true },
+  { timestamps: true }
 );
 
 export default mongoose.model('TableTab', tableTabSchema);
