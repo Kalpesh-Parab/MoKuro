@@ -403,25 +403,30 @@ export default function TablesPage() {
               </button>
             </div>
             <div className='grid grid-cols-2 sm:grid-cols-3 gap-2.5'>
-              {menu.map((item) => (
-                <button
-                  key={item._id}
-                  disabled={!item.inStock || busy}
-                  onClick={() => handleQuickAddItem(item)}
-                  className={`p-3 rounded-xl border text-left transition-all ${
-                    item.inStock
-                      ? 'bg-[#171717] border-neutral-800 hover:border-amber-500 cursor-pointer'
-                      : 'bg-neutral-950 border-neutral-900 opacity-40 cursor-not-allowed'
-                  }`}
-                >
-                  <p className='text-xs font-bold text-white truncate'>
-                    {item.name}
-                  </p>
-                  <p className='text-[11px] text-amber-400 font-semibold mt-0.5'>
-                    {formatINR(item.price)}
-                  </p>
-                </button>
-              ))}
+              {menu.map((item) => {
+                const isAvailable =
+                  item.inStock !== false && item.isAvailable !== false;
+
+                return (
+                  <button
+                    key={item._id}
+                    disabled={!isAvailable || busy}
+                    onClick={() => handleQuickAddItem(item)}
+                    className={`p-3 rounded-xl border text-left transition-all ${
+                      isAvailable
+                        ? 'bg-[#171717] border-neutral-800 hover:border-amber-500 cursor-pointer'
+                        : 'bg-neutral-950 border-neutral-900 opacity-40 cursor-not-allowed'
+                    }`}
+                  >
+                    <p className='text-xs font-bold text-white truncate'>
+                      {item.name}
+                    </p>
+                    <p className='text-[11px] text-amber-400 font-semibold mt-0.5'>
+                      {formatINR(item.price)}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
