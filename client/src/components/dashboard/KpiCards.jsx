@@ -1,4 +1,9 @@
-import { IndianRupee, TrendingDown, TrendingUp, ShoppingBag } from 'lucide-react';
+import {
+  IndianRupee,
+  TrendingDown,
+  TrendingUp,
+  ShoppingBag,
+} from 'lucide-react';
 import { formatINR } from '../../utils/formatCurrency';
 
 export default function KpiCards({ summary }) {
@@ -37,17 +42,21 @@ export default function KpiCards({ summary }) {
   ];
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+    <div className='grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4'>
       {cards.map(({ label, value, icon: Icon, accent }) => (
         <div
           key={label}
-          className="bg-[#0F0F0F] border border-neutral-800/90 rounded-2xl p-5 flex items-center justify-between"
+          className='bg-[#0F0F0F] border border-neutral-800/90 rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3'
         >
-          <div>
-            <p className="text-xs text-neutral-400">{label}</p>
-            <p className={`text-2xl font-black mt-1.5 ${accent}`}>{value}</p>
+          <div className='min-w-0'>
+            <p className='text-xs text-neutral-400 truncate'>{label}</p>
+            <p
+              className={`text-xl sm:text-2xl font-black mt-1 sm:mt-1.5 truncate ${accent}`}
+            >
+              {value}
+            </p>
           </div>
-          <div className="w-11 h-11 rounded-xl bg-[#171717] border border-neutral-800 flex items-center justify-center">
+          <div className='w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[#171717] border border-neutral-800 flex items-center justify-center shrink-0'>
             <Icon className={`w-5 h-5 ${accent}`} />
           </div>
         </div>

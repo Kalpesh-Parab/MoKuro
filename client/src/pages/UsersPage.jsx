@@ -48,15 +48,15 @@ export default function UsersPage() {
 
   const isOnlineNow = (lastActive) => {
     if (!lastActive) return false;
-    return Date.now() - new Date(lastActive).getTime() < 5 * 60 * 1000; // Active in last 5 mins
+    return Date.now() - new Date(lastActive).getTime() < 5 * 60 * 1000;
   };
 
   return (
-    <div className='space-y-8'>
+    <div className='space-y-6 sm:space-y-8'>
       {/* Header */}
-      <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-4'>
+      <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4'>
         <div>
-          <h1 className='text-2xl font-bold text-white'>
+          <h1 className='text-xl sm:text-2xl font-bold text-white'>
             Team & Captain Access
           </h1>
           <p className='text-xs text-neutral-400 mt-1'>
@@ -67,7 +67,7 @@ export default function UsersPage() {
 
         <button
           onClick={() => setModalOpen(true)}
-          className='inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-black font-semibold text-sm hover:bg-neutral-200 cursor-pointer self-start'
+          className='inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white text-black font-semibold text-sm hover:bg-neutral-200 cursor-pointer w-full sm:w-auto'
         >
           <UserPlus className='w-4 h-4' /> Add Captain Login
         </button>
@@ -76,14 +76,16 @@ export default function UsersPage() {
       {/* Users & Captains Table */}
       <div className='bg-[#0F0F0F] border border-neutral-800/90 rounded-2xl overflow-hidden'>
         <div className='overflow-x-auto'>
-          <table className='w-full text-left border-collapse'>
+          <table className='w-full text-left border-collapse whitespace-nowrap'>
             <thead>
               <tr className='border-b border-neutral-800 text-[11px] uppercase tracking-wider text-neutral-400 bg-[#121212]'>
-                <th className='py-3.5 px-5'>Staff Member</th>
-                <th className='py-3.5 px-5'>Role & Scope</th>
-                <th className='py-3.5 px-5'>Activity Status</th>
-                <th className='py-3.5 px-5'>Last Active</th>
-                <th className='py-3.5 px-5 text-right'>Access Control</th>
+                <th className='py-3 px-3 sm:py-3.5 sm:px-5'>Staff Member</th>
+                <th className='py-3 px-3 sm:py-3.5 sm:px-5'>Role & Scope</th>
+                <th className='py-3 px-3 sm:py-3.5 sm:px-5'>Activity Status</th>
+                <th className='py-3 px-3 sm:py-3.5 sm:px-5'>Last Active</th>
+                <th className='py-3 px-3 sm:py-3.5 sm:px-5 text-right'>
+                  Access Control
+                </th>
               </tr>
             </thead>
             <tbody className='divide-y divide-neutral-800/60 text-sm'>
@@ -91,11 +93,11 @@ export default function UsersPage() {
                 const online = isOnlineNow(u.lastActive);
                 return (
                   <tr key={u._id} className='hover:bg-[#141414]'>
-                    <td className='py-3.5 px-5'>
+                    <td className='py-3 px-3 sm:py-3.5 sm:px-5'>
                       <p className='font-semibold text-white'>{u.name}</p>
                       <p className='text-xs text-neutral-500'>{u.email}</p>
                     </td>
-                    <td className='py-3.5 px-5'>
+                    <td className='py-3 px-3 sm:py-3.5 sm:px-5'>
                       {u.role === 'owner' ? (
                         <span className='inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30'>
                           <ShieldCheck className='w-3.5 h-3.5' /> Admin (Full
@@ -104,11 +106,11 @@ export default function UsersPage() {
                       ) : (
                         <span className='inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-neutral-800 text-neutral-200'>
                           <Coffee className='w-3.5 h-3.5 text-amber-400' />{' '}
-                          Captain (POS & Inventory)
+                          Captain
                         </span>
                       )}
                     </td>
-                    <td className='py-3.5 px-5 text-xs'>
+                    <td className='py-3 px-3 sm:py-3.5 sm:px-5 text-xs'>
                       {online ? (
                         <span className='inline-flex items-center gap-1.5 text-emerald-400 font-semibold'>
                           <span className='w-2 h-2 rounded-full bg-emerald-400 animate-pulse' />
@@ -118,12 +120,12 @@ export default function UsersPage() {
                         <span className='text-neutral-500'>Offline</span>
                       )}
                     </td>
-                    <td className='py-3.5 px-5 text-xs text-neutral-400'>
+                    <td className='py-3 px-3 sm:py-3.5 sm:px-5 text-xs text-neutral-400'>
                       {u.lastActive
                         ? new Date(u.lastActive).toLocaleString('en-IN')
                         : 'Never logged in'}
                     </td>
-                    <td className='py-3.5 px-5 text-right'>
+                    <td className='py-3 px-3 sm:py-3.5 sm:px-5 text-right'>
                       {u.role !== 'owner' ? (
                         <button
                           onClick={() => handleToggleAccess(u._id)}
@@ -134,8 +136,8 @@ export default function UsersPage() {
                           }`}
                         >
                           {u.isActive
-                            ? 'Enabled (Click to Revoke)'
-                            : 'Disabled (Click to Enable)'}
+                            ? 'Enabled (Revoke)'
+                            : 'Disabled (Enable)'}
                         </button>
                       ) : (
                         <span className='text-xs text-neutral-600'>
@@ -152,7 +154,7 @@ export default function UsersPage() {
       </div>
 
       {/* Security & Activity Audit Log */}
-      <div className='bg-[#0F0F0F] border border-neutral-800/90 rounded-2xl p-6 space-y-4'>
+      <div className='bg-[#0F0F0F] border border-neutral-800/90 rounded-2xl p-4 sm:p-6 space-y-4'>
         <div className='flex items-center gap-2'>
           <History className='w-5 h-5 text-amber-400' />
           <h2 className='text-base font-bold text-white'>
@@ -169,9 +171,9 @@ export default function UsersPage() {
             logs.map((log) => (
               <div
                 key={log._id}
-                className='flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-xl bg-[#151515] border border-neutral-800/70 text-xs'
+                className='flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 sm:p-3.5 rounded-xl bg-[#151515] border border-neutral-800/70 text-xs'
               >
-                <div>
+                <div className='min-w-0 break-words'>
                   <span className='font-bold text-white'>{log.userName}</span>{' '}
                   <span className='text-neutral-500'>({log.userRole})</span> •{' '}
                   <span className='font-semibold text-amber-400'>
@@ -191,10 +193,10 @@ export default function UsersPage() {
 
       {/* Add Captain Modal */}
       {modalOpen && (
-        <div className='fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4'>
+        <div className='fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4'>
           <form
             onSubmit={handleCreateCaptain}
-            className='w-full max-w-md bg-[#111111] border border-neutral-800 rounded-2xl p-6 space-y-4'
+            className='w-full max-w-md bg-[#111111] border border-neutral-800 rounded-2xl p-4 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto'
           >
             <div className='flex items-center justify-between pb-3 border-b border-neutral-800'>
               <h3 className='text-base font-bold text-white'>

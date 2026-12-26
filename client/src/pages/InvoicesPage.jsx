@@ -70,9 +70,9 @@ export default function InvoicesPage() {
   };
 
   return (
-    <div className='space-y-6'>
+    <div className='space-y-4 sm:space-y-6'>
       <div>
-        <h1 className='text-2xl font-bold text-white'>
+        <h1 className='text-xl sm:text-2xl font-bold text-white'>
           Invoices & Bill History
         </h1>
         <p className='text-xs text-neutral-400 mt-1'>
@@ -83,28 +83,30 @@ export default function InvoicesPage() {
 
       <div className='bg-[#0F0F0F] border border-neutral-800/90 rounded-2xl overflow-hidden'>
         <div className='overflow-x-auto'>
-          <table className='w-full text-left border-collapse'>
+          <table className='w-full text-left border-collapse whitespace-nowrap'>
             <thead>
               <tr className='border-b border-neutral-800 text-[11px] uppercase tracking-wider text-neutral-400 bg-[#121212]'>
-                <th className='py-3.5 px-5'>Bill No</th>
-                <th className='py-3.5 px-5'>Date & Time</th>
-                <th className='py-3.5 px-5'>Guest</th>
-                <th className='py-3.5 px-5'>Items</th>
-                <th className='py-3.5 px-5'>Channel / Pay</th>
-                <th className='py-3.5 px-5'>Total</th>
-                <th className='py-3.5 px-5 text-right'>Actions</th>
+                <th className='py-3 px-3 sm:py-3.5 sm:px-5'>Bill No</th>
+                <th className='py-3 px-3 sm:py-3.5 sm:px-5'>Date & Time</th>
+                <th className='py-3 px-3 sm:py-3.5 sm:px-5'>Guest</th>
+                <th className='py-3 px-3 sm:py-3.5 sm:px-5'>Items</th>
+                <th className='py-3 px-3 sm:py-3.5 sm:px-5'>Channel / Pay</th>
+                <th className='py-3 px-3 sm:py-3.5 sm:px-5'>Total</th>
+                <th className='py-3 px-3 sm:py-3.5 sm:px-5 text-right'>
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody className='divide-y divide-neutral-800/60 text-sm'>
               {orders.map((order) => (
                 <tr key={order._id} className='hover:bg-[#141414]'>
-                  <td className='py-3.5 px-5 font-mono font-bold text-white'>
+                  <td className='py-3 px-3 sm:py-3.5 sm:px-5 font-mono font-bold text-white'>
                     {order.orderNumber}
                   </td>
-                  <td className='py-3.5 px-5 text-xs text-neutral-400'>
+                  <td className='py-3 px-3 sm:py-3.5 sm:px-5 text-xs text-neutral-400'>
                     {new Date(order.createdAt).toLocaleString('en-IN')}
                   </td>
-                  <td className='py-3.5 px-5 text-xs'>
+                  <td className='py-3 px-3 sm:py-3.5 sm:px-5 text-xs'>
                     <p className='text-white font-medium'>
                       {order.customerName}
                     </p>
@@ -112,20 +114,20 @@ export default function InvoicesPage() {
                       <p className='text-neutral-500'>{order.customerPhone}</p>
                     )}
                   </td>
-                  <td className='py-3.5 px-5 text-xs text-neutral-300'>
+                  <td className='py-3 px-3 sm:py-3.5 sm:px-5 text-xs text-neutral-300'>
                     {order.items.map((it, i) => (
                       <div key={i}>
                         {it.name} ×{it.quantity}
                       </div>
                     ))}
                   </td>
-                  <td className='py-3.5 px-5 text-xs text-neutral-400'>
+                  <td className='py-3 px-3 sm:py-3.5 sm:px-5 text-xs text-neutral-400'>
                     {order.channel} • {order.paymentMethod}
                   </td>
-                  <td className='py-3.5 px-5 font-bold text-amber-400'>
+                  <td className='py-3 px-3 sm:py-3.5 sm:px-5 font-bold text-amber-400'>
                     {formatINR(order.grandTotal)}
                   </td>
-                  <td className='py-3.5 px-5 text-right space-x-1.5'>
+                  <td className='py-3 px-3 sm:py-3.5 sm:px-5 text-right space-x-1.5'>
                     <button
                       onClick={() => handleOpenPdf(order._id)}
                       className='p-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 cursor-pointer'
@@ -159,10 +161,10 @@ export default function InvoicesPage() {
 
       {/* Edit Invoice Modal */}
       {editingOrder && (
-        <div className='fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4'>
+        <div className='fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4'>
           <form
             onSubmit={handleSaveEdit}
-            className='w-full max-w-lg bg-[#111111] border border-neutral-800 rounded-2xl p-6 space-y-4'
+            className='w-full max-w-lg bg-[#111111] border border-neutral-800 rounded-2xl p-4 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto'
           >
             <div className='flex items-center justify-between pb-3 border-b border-neutral-800'>
               <h3 className='text-base font-bold text-white'>
@@ -177,7 +179,7 @@ export default function InvoicesPage() {
               </button>
             </div>
 
-            <div className='grid grid-cols-2 gap-3'>
+            <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
               <div>
                 <label className='block text-xs text-neutral-400 mb-1'>
                   Guest Name
@@ -217,7 +219,7 @@ export default function InvoicesPage() {
               </div>
             </div>
 
-            <div className='grid grid-cols-2 gap-3'>
+            <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
               <div>
                 <label className='block text-xs text-neutral-400 mb-1'>
                   Payment Method
@@ -265,10 +267,12 @@ export default function InvoicesPage() {
               {editingOrder.items.map((it, idx) => (
                 <div
                   key={idx}
-                  className='flex items-center justify-between bg-[#171717] border border-neutral-800 rounded-xl px-3 py-2 text-xs'
+                  className='flex items-center justify-between gap-2 bg-[#171717] border border-neutral-800 rounded-xl px-3 py-2 text-xs'
                 >
-                  <span className='text-white font-medium'>{it.name}</span>
-                  <div className='flex items-center gap-2'>
+                  <span className='text-white font-medium truncate'>
+                    {it.name}
+                  </span>
+                  <div className='flex items-center gap-2 shrink-0'>
                     <button
                       type='button'
                       onClick={() => updateEditItemQty(idx, -1)}
@@ -276,7 +280,9 @@ export default function InvoicesPage() {
                     >
                       <Minus className='w-3 h-3' />
                     </button>
-                    <span className='font-bold'>{it.quantity}</span>
+                    <span className='font-bold w-4 text-center'>
+                      {it.quantity}
+                    </span>
                     <button
                       type='button'
                       onClick={() => updateEditItemQty(idx, 1)}

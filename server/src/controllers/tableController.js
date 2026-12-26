@@ -330,3 +330,104 @@ export const billAndMergeTables = async (req, res, next) => {
     next(error);
   }
 };
+
+// Replace the entire table's items in 1 API call (handles add, edit qty, remove & stock diff)
+export const syncTableItems = async (req, res, next) => {
+  try {
+    const { items = [], customerName, customerPhone } = req.body;
+    const table = await TableTab.findOne({ code: req.params.code });
+    if (!table) {
+      res.status(404);
+      throw new Error('Table not found');
+    }
+
+    const oldUsage = await calcUsage(table.items);
+
+    const newResolvedItems = [];
+    for (const it of items) {
+      const menuDoc = await MenuItem.findById(it.menuItemId || it.menuItem);
+      if (!menuDoc) continue;
+      const qty = Math.max(0, Number(it.quantity) || 0);
+      if (qty === 0) continue;
+
+      const resolvedAddons = Array.isArray(it.addons) ? it.addons : [];
+      const addonsTotal = resolvedAddons.reduce(
+        (s, a) => s + (Number(a.price) || 0),
+        0,
+      );
+
+      newResolvedItems.push({
+        menuItem: menuDoc._id,
+        name: menuDoc.name,
+        basePrice: menuDoc.price,
+        addons: resolvedAddons,
+        quantity: qty,
+        itemTotal: (menuDoc.price + addonsTotal) * qty,
+      });
+    }
+
+    const newUsage = await calcUsage(newResolvedItems);
+
+    // Reconcile net stock difference: positive = deduct more, negative = restore
+    const allIngIds = new Set([...oldUsage.keys(), ...newUsage.keys()]);
+    const bulkOps = [];
+
+    for (const ingId of allIngIds) {
+      const diff = (newUsage.get(ingId) || 0) - (oldUsage.get(ingId) || 0);
+      if (diff > 0) {
+        const ingDoc = await Ingredient.findById(ingId);
+        if (!ingDoc || ingDoc.currentStock < diff) {
+          res.status(400);
+          throw new Error(
+            `Insufficient stock for ${ingDoc?.name || 'ingredient'} (Need ${diff}${ingDoc?.baseUnit || ''}, Available ${ingDoc?.currentStock || 0})`,
+          );
+        }
+      }
+      if (diff !== 0) {
+        bulkOps.push({
+          updateOne: {
+            filter: { _id: ingId },
+            update: { $inc: { currentStock: -diff } },
+          },
+        });
+      }
+    }
+
+    if (bulkOps.length > 0) await Ingredient.bulkWrite(bulkOps);
+
+    // Log audit entry if an item was removed or reduced
+    const oldTotal = table.subtotal;
+    const newSubtotal = newResolvedItems.reduce(
+      (sum, it) => sum + it.itemTotal,
+      0,
+    );
+    if (newSubtotal < oldTotal) {
+      await AuditLog.create({
+        user: req.user._id,
+        userName: req.user.name,
+        userRole: req.user.role,
+        action: 'INVENTORY_RESTOCKED',
+        target: `Table ${table.code}`,
+        details: `Updated open tab (₹${oldTotal} → ₹${newSubtotal}) & restored unused stock`,
+      });
+    }
+
+    table.items = newResolvedItems;
+    table.subtotal = newSubtotal;
+    table.status = newResolvedItems.length > 0 ? 'occupied' : 'vacant';
+    if (newResolvedItems.length === 0) {
+      table.customerName = '';
+      table.customerPhone = '';
+      table.openedAt = null;
+    } else {
+      if (!table.openedAt) table.openedAt = new Date();
+      if (customerName !== undefined) table.customerName = customerName;
+      if (customerPhone !== undefined) table.customerPhone = customerPhone;
+    }
+
+    await table.save();
+    res.json(table);
+  } catch (error) {
+    next(error);
+  }
+};

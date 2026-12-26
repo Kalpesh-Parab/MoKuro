@@ -16,46 +16,46 @@ export default function ReceiptPreview({ receiptData, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="w-full max-w-sm bg-[#111111] border border-neutral-800 rounded-2xl p-6 text-neutral-100">
-        <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
-          <div className="flex items-center gap-2 text-emerald-400 text-sm font-semibold">
-            <CheckCircle2 className="w-5 h-5" />
-            <span>Order Billed & Stock Updated</span>
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+      <div className="w-full max-w-sm bg-[#111111] border border-neutral-800 rounded-2xl p-4 sm:p-6 text-neutral-100 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-neutral-800">
+          <div className="flex items-center gap-2 text-emerald-400 text-xs sm:text-sm font-semibold min-w-0">
+            <CheckCircle2 className="w-5 h-5 shrink-0" />
+            <span className="truncate">Order Billed & Stock Updated</span>
           </div>
           <button
             onClick={onClose}
-            className="p-1 text-neutral-400 hover:text-white cursor-pointer"
+            className="p-1 text-neutral-400 hover:text-white cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Thermal Receipt Box with Mo-Kuro Logo */}
-        <div className="my-4 bg-[#0A0A0A] border border-dashed border-neutral-700 rounded-xl p-4 font-mono text-xs space-y-2">
+        <div className="my-4 bg-[#0A0A0A] border border-dashed border-neutral-700 rounded-xl p-3.5 sm:p-4 font-mono text-xs space-y-2">
           <div className="text-center border-b border-dashed border-neutral-800 pb-3">
             <img
               src={moKuroLogo}
               alt="Mo-Kuro"
-              className="h-12 w-auto mx-auto object-contain mix-blend-lighten mb-1"
+              className="h-11 sm:h-12 w-auto mx-auto object-contain mix-blend-lighten mb-1"
             />
             <p className="text-[11px] text-neutral-400">Rambaug Colony, Kothrud, Pune</p>
           </div>
 
-          <div className="flex justify-between p-2 text-neutral-400">
+          <div className="flex justify-between py-1 text-neutral-400">
             <span>Bill: {order.orderNumber}</span>
             <span>{order.channel}</span>
           </div>
-          <div className="text-neutral-400">Guest: {order.customerName}</div>
+          <div className="text-neutral-400 truncate">Guest: {order.customerName}</div>
 
           <div className="border-t border-b border-dashed border-neutral-800 py-2 space-y-1.5">
             {order.items.map((it, idx) => (
               <div key={idx}>
-                <div className="flex justify-between text-white">
-                  <span>
+                <div className="flex justify-between gap-2 text-white">
+                  <span className="truncate">
                     {it.name} x{it.quantity}
                   </span>
-                  <span>{formatINR(it.itemTotal)}</span>
+                  <span className="shrink-0">{formatINR(it.itemTotal)}</span>
                 </div>
                 {it.addons?.length > 0 && (
                   <p className="text-[10px] text-neutral-400">

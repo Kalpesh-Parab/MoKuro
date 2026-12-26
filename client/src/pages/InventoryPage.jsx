@@ -41,17 +41,23 @@ export default function InventoryPage() {
   };
 
   const lowCount = ingredients.filter(
-    (i) => i.currentStock <= i.lowStockThreshold
+    (i) => i.currentStock <= i.lowStockThreshold,
   ).length;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className='space-y-4 sm:space-y-6'>
+      <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4'>
         <div>
-          <h1 className="text-2xl font-bold text-white">Raw Inventory</h1>
-          <p className="text-xs text-neutral-400 mt-1">
+          <h1 className='text-xl sm:text-2xl font-bold text-white'>
+            Raw Inventory
+          </h1>
+          <p className='text-xs text-neutral-400 mt-1'>
             Auto-deducted per order recipe •{' '}
-            <span className={lowCount > 0 ? 'text-red-400 font-semibold' : 'text-emerald-400'}>
+            <span
+              className={
+                lowCount > 0 ? 'text-red-400 font-semibold' : 'text-emerald-400'
+              }
+            >
               {lowCount} low-stock alert{lowCount === 1 ? '' : 's'}
             </span>
           </p>
@@ -59,14 +65,14 @@ export default function InventoryPage() {
 
         <button
           onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-black font-semibold text-sm hover:bg-neutral-200 transition-colors cursor-pointer self-start"
+          className='inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white text-black font-semibold text-sm hover:bg-neutral-200 transition-colors cursor-pointer w-full sm:w-auto'
         >
-          <Plus className="w-4 h-4" /> Add Ingredient
+          <Plus className='w-4 h-4' /> Add Ingredient
         </button>
       </div>
 
       {loading ? (
-        <div className="text-sm text-neutral-500">Loading inventory...</div>
+        <div className='text-sm text-neutral-500'>Loading inventory...</div>
       ) : (
         <StockTable
           ingredients={ingredients}

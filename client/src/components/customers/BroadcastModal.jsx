@@ -26,11 +26,11 @@ export default function BroadcastModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-[#111111] border border-neutral-800 rounded-2xl p-6">
-        <div className="flex items-center justify-between pb-4 border-b border-neutral-800">
-          <div>
-            <h3 className="text-lg font-bold text-white">Send WhatsApp Offer</h3>
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+      <div className="w-full max-w-md bg-[#111111] border border-neutral-800 rounded-2xl p-4 sm:p-6 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between gap-3 pb-3 sm:pb-4 border-b border-neutral-800">
+          <div className="min-w-0">
+            <h3 className="text-base sm:text-lg font-bold text-white">Send WhatsApp Offer</h3>
             <p className="text-xs text-neutral-400">
               Sending to {selectedCustomers.length} selected guest
               {selectedCustomers.length === 1 ? '' : 's'}
@@ -38,7 +38,7 @@ export default function BroadcastModal({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-neutral-400 hover:text-white cursor-pointer"
+            className="p-1.5 text-neutral-400 hover:text-white cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -54,7 +54,7 @@ export default function BroadcastModal({
               required
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              className="w-full bg-[#171717] border border-neutral-800 rounded-xl p-3.5 text-sm text-white focus:outline-none focus:border-neutral-600"
+              className="w-full bg-[#171717] border border-neutral-800 rounded-xl p-3 sm:p-3.5 text-sm text-white focus:outline-none focus:border-neutral-600"
             />
           </div>
 

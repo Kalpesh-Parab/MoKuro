@@ -41,15 +41,15 @@ export default function LoginPage() {
   };
 
   return (
-    <div className='min-h-screen bg-[#060606] flex items-center justify-center p-4'>
-      <div className='w-full max-w-md bg-[#0E0E0E] border border-neutral-800 rounded-2xl p-8 shadow-2xl'>
-        <div className='text-center mb-6 select-none'>
+    <div className='min-h-screen bg-[#060606] flex items-center justify-center p-3 sm:p-4'>
+      <div className='w-full max-w-md bg-[#0E0E0E] border border-neutral-800 rounded-2xl p-5 sm:p-8 shadow-2xl'>
+        <div className='text-center mb-5 sm:mb-6 select-none'>
           <img
             src={moKuroLogo}
             alt='Mo-Kuro'
-            className='h-20 w-auto mx-auto object-contain mix-blend-lighten'
+            className='h-16 sm:h-20 w-auto mx-auto object-contain mix-blend-lighten'
           />
-          <p className='text-xs text-neutral-500 mt-3 uppercase tracking-widest'>
+          <p className='text-[11px] sm:text-xs text-neutral-500 mt-2.5 sm:mt-3 uppercase tracking-widest'>
             POS & Inventory Terminal
           </p>
         </div>
