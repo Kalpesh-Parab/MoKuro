@@ -213,30 +213,35 @@ export default function TablesPage() {
       </div>
 
       <div className='grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6'>
-        {/* Floor Map — stacks vertically on mobile, exact Figma layout on desktop */}
+        {/* Floor Map — vertical 90° rotated layout on mobile matching sketch, horizontal on desktop */}
         <div className='xl:col-span-7 bg-[#0F0F0F] border border-neutral-800 rounded-2xl p-4 sm:p-5'>
           <div className='flex flex-col lg:flex-row items-center justify-between gap-6 lg:gap-4 py-2 lg:py-4'>
-            <div className='space-y-6 lg:space-y-8 w-full lg:w-auto flex flex-col items-center lg:items-start'>
-              <div className='text-center lg:text-left'>
-                <div className='flex gap-2 justify-center lg:justify-start'>
+            {/* Block 1: T1-T2 (left col) + S1-S4 (right col) on mobile | S1-S4 (top) + T1-T2 (bottom) on desktop */}
+            <div className='flex flex-row lg:flex-col-reverse items-start lg:items-start justify-between lg:justify-start gap-8 w-full max-w-[240px] lg:max-w-none lg:w-auto'>
+              <div className='flex flex-col lg:flex-row gap-5 lg:pl-1'>
+                {['T1', 'T2'].map((c) => renderSeat(c))}
+              </div>
+              <div className='flex flex-col items-center lg:items-start'>
+                <div className='flex flex-col lg:flex-row gap-2'>
                   {['S1', 'S2', 'S3', 'S4'].map((c) => renderSeat(c, true))}
                 </div>
                 <p className='text-[10px] text-neutral-500 mt-2 uppercase tracking-wider'>
                   Single Stools
                 </p>
               </div>
-              <div className='flex gap-4 lg:gap-5 justify-center lg:justify-start lg:pl-1'>
-                {['T1', 'T2'].map((c) => renderSeat(c))}
-              </div>
             </div>
-            <div className='space-y-4 lg:space-y-8 w-full lg:w-auto flex flex-col items-center'>
-              <div className='flex gap-3 justify-center'>
-                {['T3', 'T4', 'T5'].map((c) => renderSeat(c))}
-              </div>
-              <div className='flex gap-3 justify-center'>
+
+            {/* Block 2: T6-T8 (left col) + T3-T5 (right col) on mobile | T3-T5 (top) + T6-T8 (bottom) on desktop */}
+            <div className='flex flex-row lg:flex-col-reverse justify-between lg:justify-start gap-8 lg:gap-8 w-full max-w-[240px] lg:max-w-none lg:w-auto'>
+              <div className='flex flex-col lg:flex-row gap-3'>
                 {['T6', 'T7', 'T8'].map((c) => renderSeat(c))}
               </div>
+              <div className='flex flex-col lg:flex-row gap-3'>
+                {['T3', 'T4', 'T5'].map((c) => renderSeat(c))}
+              </div>
             </div>
+
+            {/* Block 3: T9 centered at bottom on mobile | far right on desktop */}
             <div className='flex items-center justify-center'>
               {renderSeat('T9')}
             </div>
