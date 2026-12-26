@@ -17,7 +17,9 @@ export const CartProvider = ({ children }) => {
       const existing = prev.find((item) => item.cartKey === cartKey);
       if (existing) {
         return prev.map((item) =>
-          item.cartKey === cartKey ? { ...item, quantity: item.quantity + 1 } : item
+          item.cartKey === cartKey
+            ? { ...item, quantity: item.quantity + 1 }
+            : item,
         );
       }
       const addonsPrice = selectedAddons.reduce((sum, a) => sum + a.price, 0);
@@ -40,9 +42,11 @@ export const CartProvider = ({ children }) => {
     setCart((prev) =>
       prev
         .map((item) =>
-          item.cartKey === cartKey ? { ...item, quantity: item.quantity + delta } : item
+          item.cartKey === cartKey
+            ? { ...item, quantity: item.quantity + delta }
+            : item,
         )
-        .filter((item) => item.quantity > 0)
+        .filter((item) => item.quantity > 0),
     );
   };
 
@@ -52,12 +56,16 @@ export const CartProvider = ({ children }) => {
 
   const clearCart = () => setCart([]);
 
-  const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+  const subtotal = cart.reduce(
+    (sum, item) => sum + item.unitPrice * item.quantity,
+    0,
+  );
 
   return (
     <CartContext.Provider
       value={{
         cart,
+        setCart,
         channel,
         setChannel,
         addToCart,

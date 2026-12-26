@@ -131,6 +131,7 @@ export default function DashboardPage() {
               ))}
             </div>
           </div>
+
           {/* Payment Breakdown Card (unpacks Split orders) */}
           <div className='bg-[#0F0F0F] border border-neutral-800/90 rounded-2xl p-4 sm:p-5'>
             <h3 className='text-sm font-bold text-white mb-3'>
@@ -185,6 +186,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      {/* High Discount Alert (50%+ Off) */}
       {data?.highDiscountOrders?.length > 0 && (
         <div className='bg-red-950/20 border border-red-900/60 rounded-2xl p-4 sm:p-5 space-y-2.5'>
           <h3 className='text-sm font-bold text-red-400'>
@@ -218,6 +220,7 @@ export default function DashboardPage() {
           </div>
         </div>
       )}
+
       {/* Recent Orders & Recent Expenses */}
       <div className='grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6'>
         <div className='bg-[#0F0F0F] border border-neutral-800/90 rounded-2xl p-4 sm:p-5'>
@@ -235,17 +238,17 @@ export default function DashboardPage() {
                     </p>
                     <p className='text-neutral-500 text-[11px] truncate'>
                       {o.channel} • {o.paymentMethod} •{' '}
-                      {o.discount > 0 && (
-                        <p className='text-[10px] text-amber-400/90 mt-0.5 truncate'>
-                          Discount −{formatINR(o.discount)}
-                          {o.discountReason ? ` • ${o.discountReason}` : ''}
-                        </p>
-                      )}
                       {new Date(o.createdAt).toLocaleTimeString('en-IN', {
                         hour: '2-digit',
                         minute: '2-digit',
                       })}
                     </p>
+                    {o.discount > 0 && (
+                      <p className='text-[10px] text-amber-400/90 mt-0.5 truncate'>
+                        Discount −{formatINR(o.discount)}
+                        {o.discountReason ? ` • ${o.discountReason}` : ''}
+                      </p>
+                    )}
                   </div>
                   <span className='font-bold text-emerald-400 shrink-0'>
                     {formatINR(o.grandTotal)}

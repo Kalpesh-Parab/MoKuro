@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Minus, Plus, Trash2, Send, Receipt } from 'lucide-react';
+import { Minus, Plus, Trash2, Send, Receipt, PlusCircle } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { formatINR } from '../../utils/formatCurrency';
 import api from '../../api/axiosInstance';
@@ -10,6 +10,7 @@ const PAYMENTS = ['UPI', 'Cash', 'Card', 'Split', 'Online Platform'];
 export default function OrderCart({ onCheckout, submitting }) {
   const {
     cart,
+    setCart,
     channel,
     setChannel,
     updateQuantity,
@@ -20,11 +21,17 @@ export default function OrderCart({ onCheckout, submitting }) {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [discountType, setDiscountType] = useState('flat'); // 'flat' | 'percent'
-  const [discountValue, setDiscountValue] = useState(0);
+  const [discountValue, setDiscountValue] = useState('');
+  const [discountReason, setDiscountReason] = useState('');
   const [defaultPromo, setDefaultPromo] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState('UPI');
   const [splitPay, setSplitPay] = useState({ upi: '', cash: '', card: '' });
   const [sendWhatsapp, setSendWhatsapp] = useState(true);
+
+  // Custom item state
+  const [showCustomForm, setShowCustomForm] = useState(false);
+  const [customName, setCustomName] = useState('');
+  const [customPrice, setCustomPrice] = useState('');
 
   const loadDefaultDiscount = async () => {
     try {
@@ -32,16 +39,44 @@ export default function OrderCart({ onCheckout, submitting }) {
       setDefaultPromo(data);
       if (data.defaultDiscountActive && data.defaultDiscountValue > 0) {
         setDiscountType(data.defaultDiscountType);
-        setDiscountValue(data.defaultDiscountValue);
+        setDiscountValue(String(data.defaultDiscountValue));
+        setDiscountReason(data.defaultDiscountLabel || 'Special Day Offer');
       }
     } catch {
-      // ignore silently if setting endpoint isn't reachable yet
+      // ignore if unreachable
     }
   };
 
   useEffect(() => {
     loadDefaultDiscount();
   }, []);
+
+  const handleAddCustomItem = (e) => {
+    e.preventDefault();
+    const priceNum = Number(customPrice);
+    if (!customName.trim() || !priceNum || priceNum <= 0) return;
+
+    const customItem = {
+      cartKey: `custom_${Date.now()}`,
+      menuItemId: null,
+      isCustom: true,
+      name: customName.trim(),
+      basePrice: priceNum,
+      addons: [],
+      unitPrice: priceNum,
+      quantity: 1,
+    };
+
+    if (typeof setCart === 'function') {
+      setCart((prev) => [...prev, customItem]);
+    } else {
+      alert('Expose setCart from CartContext.jsx to add custom items.');
+    }
+
+    setCustomName('');
+    setCustomPrice('');
+    setShowCustomForm(false);
+  };
 
   const discountAmount =
     discountType === 'percent'
@@ -74,6 +109,7 @@ export default function OrderCart({ onCheckout, submitting }) {
       discount: discountAmount,
       discountType,
       discountValue: Number(discountValue) || 0,
+      discountReason: discountAmount > 0 ? discountReason.trim() : '',
       paymentMethod,
       paymentBreakdown: paymentMethod === 'Split' ? splitPay : null,
       sendWhatsapp,
@@ -86,10 +122,14 @@ export default function OrderCart({ onCheckout, submitting }) {
           defaultPromo?.defaultDiscountValue > 0
         ) {
           setDiscountType(defaultPromo.defaultDiscountType);
-          setDiscountValue(defaultPromo.defaultDiscountValue);
+          setDiscountValue(String(defaultPromo.defaultDiscountValue));
+          setDiscountReason(
+            defaultPromo.defaultDiscountLabel || 'Special Day Offer',
+          );
         } else {
           setDiscountType('flat');
-          setDiscountValue(0);
+          setDiscountValue('');
+          setDiscountReason('');
         }
       },
     });
@@ -122,7 +162,7 @@ export default function OrderCart({ onCheckout, submitting }) {
       </div>
 
       {/* Customer Info */}
-      <div className='grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-4'>
+      <div className='grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-3'>
         <input
           type='text'
           placeholder='Guest Name (Optional)'
@@ -140,10 +180,63 @@ export default function OrderCart({ onCheckout, submitting }) {
         />
       </div>
 
+      {/* Quick Add Custom Item */}
+      <div className='mb-3'>
+        {!showCustomForm ? (
+          <button
+            type='button'
+            onClick={() => setShowCustomForm(true)}
+            className='w-full py-2 rounded-xl border border-dashed border-neutral-700 hover:border-amber-500 text-xs font-medium text-neutral-300 hover:text-amber-300 flex items-center justify-center gap-1.5 cursor-pointer transition-colors'
+          >
+            <PlusCircle className='w-3.5 h-3.5' /> Add Custom Item
+          </button>
+        ) : (
+          <form
+            onSubmit={handleAddCustomItem}
+            className='p-2.5 rounded-xl bg-[#151515] border border-neutral-800 flex flex-col gap-2'
+          >
+            <div className='flex gap-2'>
+              <input
+                type='text'
+                required
+                placeholder='Item name (e.g., Extra Packaging)'
+                value={customName}
+                onChange={(e) => setCustomName(e.target.value)}
+                className='flex-1 min-w-0 bg-[#0D0D0D] border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none'
+              />
+              <input
+                type='number'
+                required
+                min='1'
+                placeholder='₹ Price'
+                value={customPrice}
+                onChange={(e) => setCustomPrice(e.target.value)}
+                className='w-20 bg-[#0D0D0D] border border-neutral-700 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none'
+              />
+            </div>
+            <div className='flex gap-2 justify-end'>
+              <button
+                type='button'
+                onClick={() => setShowCustomForm(false)}
+                className='px-2.5 py-1 rounded-lg text-[11px] text-neutral-400 hover:text-white cursor-pointer'
+              >
+                Cancel
+              </button>
+              <button
+                type='submit'
+                className='px-3 py-1 rounded-lg bg-amber-500 text-black text-[11px] font-bold cursor-pointer'
+              >
+                Add to Bill
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+
       {/* Cart Items */}
-      <div className='flex-1 overflow-y-auto space-y-2.5 min-h-[160px] max-h-[320px] pr-1'>
+      <div className='flex-1 overflow-y-auto space-y-2.5 min-h-[140px] max-h-[300px] pr-1'>
         {cart.length === 0 ? (
-          <div className='h-40 flex flex-col items-center justify-center text-neutral-600 text-xs text-center'>
+          <div className='h-36 flex flex-col items-center justify-center text-neutral-600 text-xs text-center'>
             <Receipt className='w-8 h-8 mb-2 opacity-40' />
             <span>Tap any coffee or matcha item to start billing</span>
           </div>
@@ -156,8 +249,13 @@ export default function OrderCart({ onCheckout, submitting }) {
               <div className='min-w-0'>
                 <p className='text-sm font-medium text-white truncate'>
                   {item.name}
+                  {item.isCustom && (
+                    <span className='ml-1.5 text-[10px] text-amber-400 font-semibold'>
+                      (Custom)
+                    </span>
+                  )}
                 </p>
-                {item.addons.length > 0 && (
+                {item.addons?.length > 0 && (
                   <p className='text-[11px] text-amber-400 truncate'>
                     + {item.addons.map((a) => a.name).join(', ')}
                   </p>
@@ -206,50 +304,64 @@ export default function OrderCart({ onCheckout, submitting }) {
         </div>
 
         {/* Flat ₹ / Percent % Discount */}
-        <div className='flex items-center justify-between gap-2 text-xs text-neutral-400'>
-          <div className='flex items-center gap-1.5'>
-            <span>Discount</span>
-            <div className='flex bg-[#080808] border border-neutral-800 rounded-lg p-0.5'>
-              <button
-                type='button'
-                onClick={() => setDiscountType('flat')}
-                className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
-                  discountType === 'flat'
-                    ? 'bg-white text-black'
-                    : 'text-neutral-400'
-                }`}
-              >
-                ₹
-              </button>
-              <button
-                type='button'
-                onClick={() => setDiscountType('percent')}
-                className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
-                  discountType === 'percent'
-                    ? 'bg-white text-black'
-                    : 'text-neutral-400'
-                }`}
-              >
-                %
-              </button>
+        <div className='space-y-2'>
+          <div className='flex items-center justify-between gap-2 text-xs text-neutral-400'>
+            <div className='flex items-center gap-1.5'>
+              <span>Discount</span>
+              <div className='flex bg-[#080808] border border-neutral-800 rounded-lg p-0.5'>
+                <button
+                  type='button'
+                  onClick={() => setDiscountType('flat')}
+                  className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
+                    discountType === 'flat'
+                      ? 'bg-white text-black'
+                      : 'text-neutral-400'
+                  }`}
+                >
+                  ₹
+                </button>
+                <button
+                  type='button'
+                  onClick={() => setDiscountType('percent')}
+                  className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
+                    discountType === 'percent'
+                      ? 'bg-white text-black'
+                      : 'text-neutral-400'
+                  }`}
+                >
+                  %
+                </button>
+              </div>
+            </div>
+
+            <div className='flex items-center gap-2'>
+              <input
+                type='number'
+                min='0'
+                placeholder='0'
+                max={discountType === 'percent' ? 100 : undefined}
+                value={discountValue}
+                onChange={(e) => setDiscountValue(e.target.value)}
+                className='w-20 bg-[#151515] border border-neutral-800 rounded-lg px-2.5 py-1 text-right text-white placeholder:text-neutral-600 focus:outline-none'
+              />
+              {discountAmount > 0 && (
+                <span className='text-[11px] text-amber-400 font-semibold'>
+                  −{formatINR(discountAmount)}
+                </span>
+              )}
             </div>
           </div>
 
-          <div className='flex items-center gap-2'>
+          {/* Discount Reason textbox */}
+          {discountAmount > 0 && (
             <input
-              type='number'
-              min='0'
-              max={discountType === 'percent' ? 100 : undefined}
-              value={discountValue}
-              onChange={(e) => setDiscountValue(e.target.value)}
-              className='w-20 bg-[#151515] border border-neutral-800 rounded-lg px-2.5 py-1 text-right text-white focus:outline-none'
+              type='text'
+              placeholder='Reason for discount (e.g., Regular guest, Spill, Offer)'
+              value={discountReason}
+              onChange={(e) => setDiscountReason(e.target.value)}
+              className='w-full bg-[#151515] border border-amber-500/40 rounded-lg px-3 py-1.5 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-amber-400'
             />
-            {discountAmount > 0 && (
-              <span className='text-[11px] text-amber-400 font-semibold'>
-                −{formatINR(discountAmount)}
-              </span>
-            )}
-          </div>
+          )}
         </div>
 
         {/* Payment Modes */}
